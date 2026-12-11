@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleName</key>
+    <string>Murmure</string>
+    <key>CFBundleDisplayName</key>
+    <string>Murmure</string>
+    <key>CFBundleIdentifier</key>
+    <string>com.dumelix.murmure</string>
+    <key>CFBundleExecutable</key>
+    <string>Murmure</string>
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+    <key>CFBundleShortVersionString</key>
+    <string>0.1.0</string>
+    <key>CFBundleVersion</key>
+    <string>1</string>
+    <key>CFBundleDevelopmentRegion</key>
+    <string>fr</string>
+    <key>LSMinimumSystemVersion</key>
+    <string>26.0</string>
+    <key>LSUIElement</key>
+    <true/>
+    <key>NSHighResolutionCapable</key>
+    <true/>
+    <key>NSMicrophoneUsageDescription</key>
+    <string>Murmure écoute ta voix pendant que tu tiens la touche de dictée. L'audio reste sur ce Mac.</string>
+    <key>NSSpeechRecognitionUsageDescription</key>
+    <string>Murmure transcrit ta dictée sur ce Mac.</string>
+</dict>
+</plist>
