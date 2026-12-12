@@ -144,9 +144,16 @@ public enum TextFormatter {
     /// texte d'origine, et presque tous ceux d'origine s'y retrouvent (seuls les mots qui
     /// numérotaient ou reliaient les éléments peuvent tomber).
     public static func keepsWords(_ output: String, of input: String) -> Bool {
+        guard let shares = wordShares(output, of: input) else { return false }
+        return shares.invented <= 0.08 && shares.dropped <= 0.25
+    }
+
+    /// Part des mots du résultat absents de l'original (inventés) et part des mots de
+    /// l'original absents du résultat (retirés). `nil` si l'un des deux est vide.
+    static func wordShares(_ output: String, of input: String) -> (invented: Double, dropped: Double)? {
         let source = words(input)
         let result = words(output)
-        guard !source.isEmpty, !result.isEmpty else { return false }
+        guard !source.isEmpty, !result.isEmpty else { return nil }
         var available: [String: Int] = [:]
         for word in source { available[word, default: 0] += 1 }
         var kept = 0
@@ -154,8 +161,7 @@ public enum TextFormatter {
             available[word]! -= 1
             kept += 1
         }
-        let invented = Double(result.count - kept) / Double(result.count)
-        let dropped = Double(source.count - kept) / Double(source.count)
-        return invented <= 0.08 && dropped <= 0.25
+        return (Double(result.count - kept) / Double(result.count),
+                Double(source.count - kept) / Double(source.count))
     }
 }

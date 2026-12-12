@@ -15,11 +15,16 @@
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
-    <string>0.1.0</string>
+    <string>0.1.1</string>
     <key>CFBundleVersion</key>
-    <string>1</string>
+    <string>2</string>
     <key>CFBundleDevelopmentRegion</key>
-    <string>fr</string>
+    <string>en</string>
+    <key>CFBundleLocalizations</key>
+    <array>
+        <string>en</string>
+        <string>fr</string>
+    </array>
     <key>LSMinimumSystemVersion</key>
     <string>26.0</string>
     <key>LSUIElement</key>
@@ -27,8 +32,8 @@
     <key>NSHighResolutionCapable</key>
     <true/>
     <key>NSMicrophoneUsageDescription</key>
-    <string>Murmure écoute ta voix pendant que tu tiens la touche de dictée. L'audio reste sur ce Mac.</string>
+    <string>murmure écoute ta voix pendant que tu tiens la touche de dictée. L'audio reste sur ce Mac.</string>
     <key>NSSpeechRecognitionUsageDescription</key>
-    <string>Murmure transcrit ta dictée sur ce Mac.</string>
+    <string>murmure transcrit ta dictée sur ce Mac.</string>
 </dict>
 </plist>

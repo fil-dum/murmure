@@ -21,6 +21,13 @@ public struct DictationMetrics: Codable, Sendable, Equatable {
     public var totalSeconds: Double
 }
 
+/// Ce qu'est devenu le texte au moment de le coller.
+public enum InsertOutcome: Equatable, Sendable {
+    case pasted
+    /// Pas collé (champ sécurisé, app changée): le texte est au presse-papiers; le message dit pourquoi.
+    case held(String)
+}
+
 public struct DictationResult: Sendable {
     public let rawText: String
     public let text: String
@@ -58,13 +65,18 @@ public final class DictationController {
     public var cleanup: (@Sendable (String) async -> String)?
     /// Mise en paragraphes et en listes du texte complet, une fois les segments recollés.
     public var format: (@Sendable (String) async -> String)?
-    /// Collage dans l'app active. Rend faux si le collage a été refusé (champ sécurisé).
-    public var insert: @MainActor (String) -> Bool = { TextInserter.paste($0) == .pasted }
+    /// Collage dans l'app active. Rend `.held` si le texte n'a pas été collé.
+    public var insert: @MainActor (String) -> InsertOutcome = { text in
+        TextInserter.paste(text) == .pasted
+            ? .pasted : .held(tr("Champ sécurisé: texte copié", "Secure field: text copied"))
+    }
     public var onStart: (@MainActor () -> Void)?
     public var onEnd: (@MainActor () -> Void)?
     public var onResult: (@MainActor (DictationResult) -> Void)?
     /// Dictée sans résultat: la raison, et la durée d'audio captée.
     public var onFailure: (@MainActor (String, [Float]) -> Void)?
+    /// Dictée annulée (Échap): l'audio capté, pour pouvoir la réessayer.
+    public var onCancel: (@MainActor ([Float]) -> Void)?
 
     /// Une pression plus courte que ça est un « tap », pas une dictée.
     public var tapThreshold: TimeInterval = 0.3
@@ -163,7 +175,7 @@ public final class DictationController {
         do {
             try capture.start()
         } catch {
-            fail("Micro indisponible")
+            fail(tr("Micro indisponible", "Microphone unavailable"))
             return
         }
         downAt = now()
@@ -203,7 +215,9 @@ public final class DictationController {
             guard !PauseDetector.isSilent(samples) else { return Segment() }
             let clock = ContinuousClock()
             let start = clock.now
-            let raw = try await transcriber.transcribe(samples)
+            let heard = try await transcriber.transcribe(samples)
+            let raw = HallucinationGuard.filter(
+                heard, audioSeconds: Double(samples.count) / AudioConstants.sampleRate)
             let transcribed = clock.now
             var text = raw
             if let cleanup, !raw.isEmpty { text = await cleanup(raw) }
@@ -223,8 +237,9 @@ public final class DictationController {
         segments.forEach { $0.cancel() }
         segments = []
         if phase.isListening {
-            capture.stop()
+            let samples = capture.stop()
             onEnd?()
+            onCancel?(samples)
         }
         level = 0
         phase = .idle
@@ -242,8 +257,30 @@ public final class DictationController {
             phase = .idle
             return
         }
+        process(samples, releasedAt: releasedAt)
+    }
+
+    /// Retranscrit un audio déjà capté (« Réessayer la dernière dictée »), avec le moteur,
+    /// le nettoyage et le collage actuels.
+    public func retry(_ samples: [Float]) {
+        guard phase == .idle || isFinished, !samples.isEmpty else { return }
+        resetTask?.cancel()
+        segments = []
+        committed = 0
+        process(samples, releasedAt: now())
+    }
+
+    private var isFinished: Bool {
+        switch phase {
+        case .done, .failed: true
+        default: false
+        }
+    }
+
+    private func process(_ samples: [Float], releasedAt: Date) {
+        let audioSeconds = Double(samples.count) / AudioConstants.sampleRate
         guard transcriber != nil else {
-            fail("Modèle pas encore chargé")
+            fail(tr("Modèle pas encore chargé", "Model not loaded yet"))
             return
         }
         phase = .processing
@@ -269,10 +306,11 @@ public final class DictationController {
                 }
                 guard !text.isEmpty else {
                     self.onFailure?("transcription vide", samples)
-                    self.fail("Rien entendu")
+                    self.fail(tr("Rien entendu", "Nothing heard"))
                     return
                 }
-                let pasted = self.insert(text)
+                let outcome = self.insert(text)
+                let pasted = outcome == .pasted
                 let last = parts.last ?? Segment()
                 let metrics = DictationMetrics(
                     audioSeconds: audioSeconds,
@@ -282,16 +320,17 @@ public final class DictationController {
                 self.lastMetrics = metrics
                 self.onResult?(DictationResult(
                     rawText: raw, text: text, metrics: metrics, samples: samples, pasted: pasted))
-                if pasted {
+                switch outcome {
+                case .pasted:
                     self.phase = .done(text)
                     self.scheduleReset()
-                } else {
-                    self.fail("Champ sécurisé: texte copié")
+                case .held(let message):
+                    self.fail(message)
                 }
             } catch {
                 guard !Task.isCancelled else { return }
                 self?.onFailure?("erreur: \(error.localizedDescription)", samples)
-                self?.fail("Transcription échouée")
+                self?.fail(tr("Transcription échouée", "Transcription failed"))
             }
         }
     }

@@ -12,14 +12,14 @@ public enum PermissionKind: String, CaseIterable, Identifiable, Sendable {
     public var title: String {
         switch self {
         case .microphone: "Microphone"
-        case .accessibility: "Accessibilité"
+        case .accessibility: tr("Accessibilité", "Accessibility")
         }
     }
 
     public var reason: String {
         switch self {
-        case .microphone: "Pour entendre ta dictée. L'audio reste sur ce Mac."
-        case .accessibility: "Pour détecter la touche de dictée et coller le texte dans l'app active."
+        case .microphone: tr("Pour entendre ta dictée. L'audio reste sur ce Mac.", "To hear your dictation. Audio stays on this Mac.")
+        case .accessibility: tr("Pour détecter la touche de dictée et coller le texte dans l'app active.", "To detect the dictation key and paste text into the active app.")
         }
     }
 

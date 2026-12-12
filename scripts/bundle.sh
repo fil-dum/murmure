@@ -24,6 +24,8 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/Murmure"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
 [ -f Resources/AppIcon.icns ] && cp Resources/AppIcon.icns "$APP/Contents/Resources/"
+# Langues de l'app (textes système comme la demande d'accès au micro): fr et en.
+cp -R Resources/*.lproj "$APP/Contents/Resources/"
 
 # Signature: l'identité « Murmure Dev » si elle existe dans le trousseau (permissions
 # conservées d'un build à l'autre), sinon signature ad hoc (macOS redemande

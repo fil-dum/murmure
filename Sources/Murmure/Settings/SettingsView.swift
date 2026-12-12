@@ -9,17 +9,17 @@ enum SettingsSection: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .general: "Général"
-        case .shortcuts: "Raccourcis"
-        case .microphone: "Micro"
+        case .general: tr("Général", "General")
+        case .shortcuts: tr("Raccourcis", "Shortcuts")
+        case .microphone: tr("Micro", "Microphone")
         case .transcription: "Transcription"
-        case .cleanup: "Nettoyage"
-        case .dictionary: "Dictionnaire"
+        case .cleanup: tr("Nettoyage", "Cleanup")
+        case .dictionary: tr("Dictionnaire", "Dictionary")
         case .notch: "Notch"
-        case .history: "Historique"
+        case .history: tr("Historique", "History")
         case .permissions: "Permissions"
-        case .statistics: "Statistiques"
-        case .diagnostics: "Diagnostic"
+        case .statistics: tr("Statistiques", "Statistics")
+        case .diagnostics: tr("Diagnostic", "Diagnostics")
         }
     }
 
@@ -83,18 +83,18 @@ struct GeneralSettings: View {
         @Bindable var state = state
         Form {
             Section {
-                Toggle("Ouvrir Murmure à l'ouverture de session", isOn: $state.launchAtLogin)
-                Toggle("Afficher l'icône dans la barre de menus", isOn: $showMenuBarIcon)
+                Toggle(tr("Ouvrir murmure à l'ouverture de session", "Open murmure at login"), isOn: $state.launchAtLogin)
+                Toggle(tr("Afficher l'icône dans la barre de menus", "Show icon in menu bar"), isOn: $showMenuBarIcon)
             } footer: {
                 if !showMenuBarIcon {
-                    Text("Sans l'icône, ouvre les réglages par la palette (\(state.paletteCombo?.display ?? "raccourci désactivé")).")
+                    Text(tr("Sans l'icône, ouvre les réglages par la palette (\(state.paletteCombo?.display ?? "raccourci désactivé")).", "Without the icon, open settings from the palette (\(state.paletteCombo?.display ?? "shortcut off"))."))
                 }
             }
             Section {
-                Toggle("Jouer un son au début et à la fin d'une dictée", isOn: $state.sounds)
-                Toggle("Mettre la lecture audio en pause pendant la dictée", isOn: $state.pauseMedia)
+                Toggle(tr("Jouer un son au début et à la fin d'une dictée", "Play a sound when dictation starts and ends"), isOn: $state.sounds)
+                Toggle(tr("Mettre la lecture audio en pause pendant la dictée", "Pause audio playback while dictating"), isOn: $state.pauseMedia)
             } footer: {
-                Text("La pause simule la touche Lecture/Pause quand une autre app émet du son. Une app qui garde la sortie audio ouverte sans rien jouer peut être prise pour un lecteur actif.")
+                Text(tr("La pause simule la touche Lecture/Pause quand une autre app émet du son. Une app qui garde la sortie audio ouverte sans rien jouer, comme un navigateur avec une vidéo en pause, peut être prise pour un lecteur actif: la touche relance alors la musique au lieu de l'arrêter.", "Pausing simulates the Play/Pause key when another app is playing sound. An app that keeps audio output open without playing anything, like a browser with a paused video, may be mistaken for an active player: the key then starts the music instead of stopping it."))
             }
         }
     }
@@ -105,7 +105,15 @@ struct GeneralSettings: View {
 struct ShortcutSettings: View {
     @Environment(AppState.self) private var state
 
-    private let languages = ["anglais", "français", "espagnol", "allemand", "italien", "portugais"]
+    /// Valeur gardée en français: elle entre telle quelle dans la consigne de traduction.
+    private let languages: [(value: String, title: String)] = [
+        ("anglais", tr("Anglais", "English")),
+        ("français", tr("Français", "French")),
+        ("espagnol", tr("Espagnol", "Spanish")),
+        ("allemand", tr("Allemand", "German")),
+        ("italien", tr("Italien", "Italian")),
+        ("portugais", tr("Portugais", "Portuguese")),
+    ]
 
     var body: some View {
         @Bindable var state = state
@@ -122,12 +130,12 @@ struct ShortcutSettings: View {
                         }
                         .buttonStyle(.borderless)
                         .disabled(state.triggers.count == 1)
-                        .help(state.triggers.count == 1 ? "Il faut au moins une touche" : "Retirer cette touche")
+                        .help(state.triggers.count == 1 ? tr("Il faut au moins une touche", "At least one key is required") : tr("Retirer cette touche", "Remove this key"))
                     }
                 }
-                TriggerKeyRecorder(idleTitle: "Ajouter une touche…") { key in
-                    if state.triggers.contains(key) { return "\(key.title) est déjà dans la liste." }
-                    if state.translateTrigger == key { return "\(key.title) sert déjà à la dictée traduite." }
+                TriggerKeyRecorder(idleTitle: tr("Ajouter une touche…", "Add a Key…")) { key in
+                    if state.triggers.contains(key) { return tr("\(key.title) est déjà dans la liste.", "\(key.title) is already in the list.") }
+                    if state.translateTrigger == key { return tr("\(key.title) sert déjà à la dictée traduite.", "\(key.title) is already used for translated dictation.") }
                     state.triggers.append(key)
                     return nil
                 }
@@ -135,15 +143,15 @@ struct ShortcutSettings: View {
                     GlobeKeyWarning()
                 }
             } header: {
-                Text("Touches de dictée")
+                Text(tr("Touches de dictée", "Dictation Keys"))
             } footer: {
-                Text("Tenir une de ces touches pour parler, relâcher pour coller. Deux tapes rapides: mode mains libres, une tape pour terminer. Échap annule. Ajoute une touche par clavier si ton clavier externe n'a pas la même: clique « Ajouter une touche », puis appuie dessus.")
+                Text(tr("Tenir une de ces touches pour parler, relâcher pour coller. Deux tapes rapides: mode mains libres, une tape pour terminer. Échap annule. Ajoute une touche par clavier si ton clavier externe n'a pas la même: clique « Ajouter une touche », puis appuie dessus.", "Hold one of these keys to speak, release to paste. Double-tap: hands-free mode, tap once to finish. Esc cancels. Add one key per keyboard if your external keyboard doesn't have the same one: click “Add a Key”, then press it."))
             }
             Section {
-                LabeledContent("Touche de dictée traduite") {
+                LabeledContent(tr("Touche de dictée traduite", "Translated dictation key")) {
                     HStack(spacing: 6) {
-                        TriggerKeyRecorder(idleTitle: state.translateTrigger?.title ?? "Désactivée") { key in
-                            if state.triggers.contains(key) { return "\(key.title) sert déjà à la dictée." }
+                        TriggerKeyRecorder(idleTitle: state.translateTrigger?.title ?? tr("Désactivée", "Off")) { key in
+                            if state.triggers.contains(key) { return tr("\(key.title) sert déjà à la dictée.", "\(key.title) is already used for dictation.") }
                             state.translateTrigger = key
                             return nil
                         }
@@ -154,26 +162,26 @@ struct ShortcutSettings: View {
                                 Image(systemName: "xmark.circle.fill")
                             }
                             .buttonStyle(.borderless)
-                            .help("Désactiver la dictée traduite")
+                            .help(tr("Désactiver la dictée traduite", "Turn off translated dictation"))
                         }
                     }
                 }
-                Picker("Traduire vers", selection: $state.translateLanguage) {
-                    ForEach(languages, id: \.self) { language in
-                        Text(language.capitalized).tag(language)
+                Picker(tr("Traduire vers", "Translate to"), selection: $state.translateLanguage) {
+                    ForEach(languages, id: \.value) { language in
+                        Text(language.title).tag(language.value)
                     }
                 }
                 .disabled(state.translateTrigger == nil)
             } header: {
-                Text("Dictée traduite")
+                Text(tr("Dictée traduite", "Translated Dictation"))
             } footer: {
-                Text("Parler dans ta langue, coller la traduction. La traduction se fait sur ce Mac.")
+                Text(tr("Parler dans ta langue, coller la traduction. La traduction se fait sur ce Mac.", "Speak in your language, paste the translation. Translation happens on this Mac."))
             }
-            Section("Raccourcis globaux") {
-                LabeledContent("Recoller la dernière dictée") {
+            Section(tr("Raccourcis globaux", "Global Shortcuts")) {
+                LabeledContent(tr("Recoller la dernière dictée", "Paste last dictation again")) {
                     KeyComboRecorder(combo: $state.pasteLastCombo)
                 }
-                LabeledContent("Ouvrir la palette") {
+                LabeledContent(tr("Ouvrir la palette", "Open palette")) {
                     KeyComboRecorder(combo: $state.paletteCombo)
                 }
             }
@@ -192,24 +200,24 @@ struct MicrophoneSettings: View {
         @Bindable var state = state
         Form {
             Section {
-                Picker("Entrée", selection: $state.microphoneUID) {
-                    Text("Automatique").tag(String?.none)
+                Picker(tr("Entrée", "Input"), selection: $state.microphoneUID) {
+                    Text(tr("Automatique", "Automatic")).tag(String?.none)
                     ForEach(devices) { device in
                         Text(device.name).tag(String?.some(device.uid))
                     }
                 }
-                Toggle("Éviter les micros Bluetooth", isOn: $state.avoidBluetoothMic)
+                Toggle(tr("Éviter les micros Bluetooth", "Avoid Bluetooth microphones"), isOn: $state.avoidBluetoothMic)
                     .disabled(state.microphoneUID != nil)
-                LabeledContent("Micro utilisé", value: state.activeMicrophoneName)
+                LabeledContent(tr("Micro utilisé", "Microphone in use"), value: state.activeMicrophoneName)
             } footer: {
-                Text("Automatique suit l'entrée du système. Un micro Bluetooth (AirPods) met jusqu'à une seconde à s'allumer et le début de la dictée est perdu: avec l'option activée, Murmure prend alors le micro intégré du Mac. Le son continue de jouer dans les écouteurs.")
+                Text(tr("Automatique suit l'entrée du système. Un micro Bluetooth (AirPods) met jusqu'à une seconde à s'allumer et le début de la dictée est perdu: avec l'option activée, murmure prend alors le micro intégré du Mac. Le son continue de jouer dans les écouteurs.", "Automatic follows the system input. A Bluetooth microphone (AirPods) takes up to a second to turn on and the start of the dictation is lost: with this option on, murmure uses the Mac's built-in microphone instead. Sound keeps playing in your headphones."))
             }
             Section("Test") {
-                LabeledContent("Niveau") {
+                LabeledContent(tr("Niveau", "Level")) {
                     ProgressView(value: Double(tester.level))
                         .frame(width: 220)
                 }
-                Button(tester.isRunning ? "Arrêter le test" : "Tester le micro") {
+                Button(tester.isRunning ? tr("Arrêter le test", "Stop Test") : tr("Tester le micro", "Test Microphone")) {
                     tester.toggle(deviceUID: state.microphoneUID)
                 }
             }
@@ -261,37 +269,37 @@ struct TranscriptionSettings: View {
         @Bindable var state = state
         Form {
             Section {
-                Picker("Moteur", selection: $state.engine) {
+                Picker(tr("Moteur", "Engine"), selection: $state.engine) {
                     ForEach(EngineID.allCases) { engine in
                         Text(engine.title).tag(engine)
                     }
                 }
-                LabeledContent("État") {
+                LabeledContent(tr("État", "Status")) {
                     switch state.engineStatus {
                     case .loading:
                         HStack(spacing: 6) {
                             ProgressView().controlSize(.small)
-                            Text("Chargement…").foregroundStyle(.secondary)
+                            Text(tr("Chargement…", "Loading…")).foregroundStyle(.secondary)
                         }
                     case .ready:
-                        Text("Prêt").foregroundStyle(.secondary)
+                        Text(tr("Prêt", "Ready")).foregroundStyle(.secondary)
                     case .failed(let message):
                         Text(message).foregroundStyle(.red)
                     }
                 }
-                LabeledContent("Langue", value: "Français, avec mots anglais")
+                LabeledContent(tr("Langue", "Language"), value: tr("Français, avec mots anglais", "French, with English words"))
             } footer: {
-                Text("Changer de moteur télécharge son modèle au besoin. Tout roule sur ce Mac.")
+                Text(tr("Changer de moteur télécharge son modèle au besoin. Tout roule sur ce Mac.", "Switching engines downloads its model if needed. Everything runs on this Mac."))
             }
-            Section("Modèles téléchargés") {
+            Section(tr("Modèles téléchargés", "Downloaded Models")) {
                 if models.isEmpty {
-                    Text("Aucun modèle sur le disque.").foregroundStyle(.secondary)
+                    Text(tr("Aucun modèle sur le disque.", "No models on disk.")).foregroundStyle(.secondary)
                 }
                 ForEach(models) { model in
                     LabeledContent {
                         HStack {
                             Text(model.sizeText).foregroundStyle(.secondary)
-                            Button("Supprimer", role: .destructive) {
+                            Button(tr("Supprimer", "Delete"), role: .destructive) {
                                 try? FileManager.default.trashItem(at: model.url, resultingItemURL: nil)
                                 models = ModelFolder.all()
                             }
@@ -352,8 +360,8 @@ struct CleanupSettings: View {
         @Bindable var modes = state.appModes
         Form {
             Section {
-                Toggle("Nettoyer le texte avec l'IA locale", isOn: $state.cleanupEnabled)
-                Picker("Ton par défaut", selection: $state.defaultStyle) {
+                Toggle(tr("Nettoyer le texte avec l'IA locale", "Clean up text with local AI"), isOn: $state.cleanupEnabled)
+                Picker(tr("Ton par défaut", "Default tone"), selection: $state.defaultStyle) {
                     ForEach(CleanupStyle.allCases) { style in
                         Text(style.title).tag(style)
                     }
@@ -361,17 +369,17 @@ struct CleanupSettings: View {
                 .disabled(!state.cleanupEnabled)
             } footer: {
                 if let reason = LLMCleaner.unavailableReason {
-                    Text("\(reason) Sans lui, seules les règles s'appliquent (hésitations, dictionnaire).")
+                    Text(tr("\(reason) Sans lui, seules les règles s'appliquent (hésitations, dictionnaire).", "\(reason) Without it, only the rules apply (filler words, dictionary)."))
                         .foregroundStyle(.red)
                 } else {
-                    Text("Le nettoyage ajoute la ponctuation, retire les hésitations et applique tes corrections (« non, je veux dire… »). Il utilise le modèle d'Apple Intelligence, sur ce Mac. Les dictées de moins de quatre mots ne passent pas par l'IA.")
+                    Text(tr("Le nettoyage ajoute la ponctuation, retire les hésitations et applique tes corrections (« non, je veux dire… »). Il utilise le modèle d'Apple Intelligence, sur ce Mac. Les dictées de moins de quatre mots ne passent pas par l'IA.", "Cleanup adds punctuation, removes filler words and applies your corrections (“no, I mean…”). It uses the Apple Intelligence model, on this Mac. Dictations under four words skip the AI."))
                 }
             }
             Section {
-                Toggle("Mettre en paragraphes et en listes", isOn: $state.structureText)
+                Toggle(tr("Mettre en paragraphes et en listes", "Format as paragraphs and lists"), isOn: $state.structureText)
                     .disabled(!state.cleanupEnabled)
             } footer: {
-                Text("Quand tu énumères des éléments, le texte devient une liste à puces. Quand tu numérotes (« premièrement », « un, deux ») ou décris des étapes, une liste numérotée. Quand tu annonces un autre sujet (« sinon », « autre chose », « en passant »), un nouveau paragraphe. Ces dictées-là prennent environ une seconde de plus. Ne s'applique pas au ton Brut.")
+                Text(tr("Quand tu énumères des éléments, le texte devient une liste à puces. Quand tu numérotes (« premièrement », « un, deux ») ou décris des étapes, une liste numérotée. Quand tu annonces un autre sujet (« sinon », « autre chose », « en passant »), un nouveau paragraphe. Ces dictées-là prennent environ une seconde de plus. Ne s'applique pas au ton Brut.", "When you list items, the text becomes a bulleted list. When you number them (“first”, “one, two”) or describe steps, a numbered list. When you bring up another topic (“also”, “another thing”, “by the way”), a new paragraph. These dictations take about one second longer. Does not apply to the Raw tone."))
             }
             Section {
                 ForEach($modes.modes) { $mode in
@@ -381,12 +389,12 @@ struct CleanupSettings: View {
                         }
                     }
                     .contextMenu {
-                        Button("Retirer \(mode.name)", role: .destructive) {
+                        Button(tr("Retirer \(mode.name)", "Remove \(mode.name)"), role: .destructive) {
                             modes.modes.removeAll { $0.id == mode.id }
                         }
                     }
                 }
-                Menu("Ajouter une app…") {
+                Menu(tr("Ajouter une app…", "Add an App…")) {
                     ForEach(runningApps, id: \.bundleID) { app in
                         Button(app.name) {
                             modes.modes.append(AppMode(bundleID: app.bundleID, name: app.name, style: .standard))
@@ -394,9 +402,9 @@ struct CleanupSettings: View {
                     }
                 }
             } header: {
-                Text("Modes par app")
+                Text(tr("Modes par app", "Per-App Modes"))
             } footer: {
-                Text("Le ton change selon l'app où tu dictes. Clic droit sur une app pour la retirer.")
+                Text(tr("Le ton change selon l'app où tu dictes. Clic droit sur une app pour la retirer.", "The tone changes with the app you dictate in. Right-click an app to remove it."))
             }
         }
     }
@@ -427,32 +435,32 @@ struct DictionarySettings: View {
             Section {
                 ForEach($dictionary.entries) { $entry in
                     HStack {
-                        TextField("Entendu", text: $entry.heard, prompt: Text("on shape"))
+                        TextField(tr("Entendu", "Heard"), text: $entry.heard, prompt: Text("on shape"))
                         Image(systemName: "arrow.right").foregroundStyle(.secondary)
-                        TextField("Écrit", text: $entry.written, prompt: Text("Onshape"))
+                        TextField(tr("Écrit", "Written"), text: $entry.written, prompt: Text("Onshape"))
                         Button {
                             dictionary.entries.removeAll { $0.id == entry.id }
                         } label: {
                             Image(systemName: "minus.circle")
                         }
                         .buttonStyle(.borderless)
-                        .help("Retirer ce terme")
+                        .help(tr("Retirer ce terme", "Remove this term"))
                     }
                     .labelsHidden()
                 }
                 HStack {
-                    Button("Ajouter un terme") {
+                    Button(tr("Ajouter un terme", "Add Term")) {
                         dictionary.entries.append(DictionaryEntry(heard: "", written: ""))
                     }
-                    Button("Importer…") { importFile() }
+                    Button(tr("Importer…", "Import…")) { importFile() }
                     if let importMessage {
                         Text(importMessage).foregroundStyle(.secondary)
                     }
                 }
             } header: {
-                Text("Termes")
+                Text(tr("Termes", "Terms"))
             } footer: {
-                Text("Quand la transcription produit le texte de gauche, Murmure écrit celui de droite. Utile pour les noms propres et les termes techniques. Import: un fichier texte, une ligne par terme, « entendu = écrit ».")
+                Text(tr("Quand la transcription produit le texte de gauche, murmure écrit celui de droite. Utile pour les noms propres et les termes techniques. Import: un fichier texte, une ligne par terme, « entendu = écrit ».", "When the transcription produces the text on the left, murmure writes the one on the right. Useful for proper names and technical terms. Import: a text file, one term per line, “heard = written”."))
             }
         }
     }
@@ -462,7 +470,7 @@ struct DictionarySettings: View {
         panel.allowedContentTypes = [.plainText, .commaSeparatedText, .tabSeparatedText]
         guard panel.runModal() == .OK, let url = panel.url else { return }
         let added = state.dictionary.importFile(url)
-        importMessage = added == 0 ? "Aucun terme ajouté" : "\(added) terme(s) ajouté(s)"
+        importMessage = added == 0 ? tr("Aucun terme ajouté", "No terms added") : tr("\(added) terme(s) ajouté(s)", "\(added) term(s) added")
     }
 }
 
@@ -477,19 +485,19 @@ struct NotchSettings: View {
     var body: some View {
         Form {
             Section {
-                Picker("Taille", selection: $scale) {
-                    Text("Compacte").tag(0.85)
-                    Text("Normale").tag(1.0)
-                    Text("Grande").tag(1.25)
+                Picker(tr("Taille", "Size"), selection: $scale) {
+                    Text(tr("Compacte", "Compact")).tag(0.85)
+                    Text(tr("Normale", "Normal")).tag(1.0)
+                    Text(tr("Grande", "Large")).tag(1.25)
                 }
-                Toggle("Afficher l'onde sonore", isOn: $showWaveform)
-                Button("Voir un aperçu") { preview() }
+                Toggle(tr("Afficher l'onde sonore", "Show waveform"), isOn: $showWaveform)
+                Button(tr("Voir un aperçu", "Preview")) { preview() }
                     .disabled(state.dictation.phase != .idle)
             }
             Section {
-                Toggle("Afficher une pastille sur un écran sans notch", isOn: $showWithoutNotch)
+                Toggle(tr("Afficher une pastille sur un écran sans notch", "Show a pill on displays without a notch"), isOn: $showWithoutNotch)
             } footer: {
-                Text("Sur un écran externe, la pastille apparaît en haut au centre. Le dépôt de fichiers audio exige un écran à notch.")
+                Text(tr("Sur un écran externe, la pastille apparaît en haut au centre. Le dépôt de fichiers audio exige un écran à notch.", "On an external display, the pill appears at the top center. Dropping audio files requires a display with a notch."))
             }
         }
     }
@@ -505,7 +513,7 @@ struct NotchSettings: View {
             }
             dictation.preview(.processing)
             try? await Task.sleep(for: .seconds(1))
-            dictation.preview(.done("Aperçu"))
+            dictation.preview(.done(tr("Aperçu", "Preview")))
             try? await Task.sleep(for: .seconds(1))
             dictation.preview(.idle)
         }
@@ -522,25 +530,25 @@ struct HistorySettings: View {
         @Bindable var history = state.history
         Form {
             Section {
-                Picker("Garder les dictées", selection: $history.retention) {
+                Picker(tr("Garder les dictées", "Keep dictations"), selection: $history.retention) {
                     ForEach(HistoryRetention.allCases) { retention in
                         Text(retention.title).tag(retention)
                     }
                 }
-                LabeledContent("Dictées gardées", value: "\(state.history.items.count)")
+                LabeledContent(tr("Dictées gardées", "Dictations kept"), value: "\(state.history.items.count)")
             } footer: {
-                Text("L'historique reste sur ce Mac. Il sert à la palette et au raccourci « Recoller la dernière dictée ».")
+                Text(tr("L'historique reste sur ce Mac. Il sert à la palette et au raccourci « Recoller la dernière dictée ».", "History stays on this Mac. It powers the palette and the “Paste last dictation again” shortcut."))
             }
             Section {
-                Button("Ouvrir la palette") { state.palette?.show() }
-                Button("Effacer tout l'historique…", role: .destructive) { confirmClear = true }
+                Button(tr("Ouvrir la palette", "Open palette")) { state.palette?.show() }
+                Button(tr("Effacer tout l'historique…", "Clear All History…"), role: .destructive) { confirmClear = true }
                     .disabled(state.history.items.isEmpty)
             }
         }
-        .confirmationDialog("Effacer tout l'historique?", isPresented: $confirmClear) {
-            Button("Effacer", role: .destructive) { state.history.clear() }
+        .confirmationDialog(tr("Effacer tout l'historique?", "Clear all history?"), isPresented: $confirmClear) {
+            Button(tr("Effacer", "Clear"), role: .destructive) { state.history.clear() }
         } message: {
-            Text("Les \(state.history.items.count) dictées gardées seront supprimées. Les statistiques ne changent pas.")
+            Text(tr("Les \(state.history.items.count) dictées gardées seront supprimées. Les statistiques ne changent pas.", "The \(state.history.items.count) saved dictations will be deleted. Statistics are not affected."))
         }
     }
 }
@@ -559,7 +567,7 @@ struct PermissionsSettings: View {
                     }
                 }
             } footer: {
-                Text("Murmure fonctionne entièrement sur ce Mac. Aucun audio ni texte ne sort de l'ordinateur.")
+                Text(tr("murmure fonctionne entièrement sur ce Mac. Aucun audio ni texte ne sort de l'ordinateur.", "murmure runs entirely on this Mac. No audio or text ever leaves the computer."))
             }
         }
         .onAppear { state.permissions.startPolling() }
@@ -586,10 +594,10 @@ struct PermissionRow: View {
             Spacer(minLength: 8)
             Group {
                 if status == .granted {
-                    Label("Accordée", systemImage: "checkmark.circle.fill")
+                    Label(tr("Accordée", "Granted"), systemImage: "checkmark.circle.fill")
                         .foregroundStyle(.green)
                 } else {
-                    Button(status == .notDetermined ? "Autoriser" : "Ouvrir", action: action)
+                    Button(status == .notDetermined ? tr("Autoriser", "Allow") : tr("Ouvrir", "Open"), action: action)
                 }
             }
             .fixedSize()
@@ -607,26 +615,26 @@ struct StatisticsSettings: View {
         let stats = state.stats.stats
         Form {
             Section {
-                LabeledContent("Dictées", value: "\(stats.dictations)")
-                LabeledContent("Mots dictés", value: stats.words.formatted())
-                LabeledContent("Temps de parole", value: duration(stats.audioSeconds))
-                LabeledContent("Débit moyen", value: stats.dictations > 0 ? "\(Int(stats.wordsPerMinute)) mots/min" : "—")
+                LabeledContent(tr("Dictées", "Dictations"), value: "\(stats.dictations)")
+                LabeledContent(tr("Mots dictés", "Words dictated"), value: stats.words.formatted())
+                LabeledContent(tr("Temps de parole", "Speaking time"), value: duration(stats.audioSeconds))
+                LabeledContent(tr("Débit moyen", "Average pace"), value: stats.dictations > 0 ? tr("\(Int(stats.wordsPerMinute)) mots/min", "\(Int(stats.wordsPerMinute)) words/min") : "—")
             } header: {
-                Text("Depuis le \(stats.since.formatted(date: .long, time: .omitted))")
+                Text(tr("Depuis le \(stats.since.formatted(date: .long, time: .omitted))", "Since \(stats.since.formatted(date: .long, time: .omitted))"))
             }
             Section {
-                LabeledContent("Délai moyen avant le collage", value: stats.dictations > 0 ? String(format: "%.2f s", stats.averageLatency) : "—")
-                LabeledContent("Temps gagné (estimation)", value: duration(stats.savedSeconds))
+                LabeledContent(tr("Délai moyen avant le collage", "Average time to paste"), value: stats.dictations > 0 ? String(format: "%.2f s", stats.averageLatency) : "—")
+                LabeledContent(tr("Temps gagné (estimation)", "Time saved (estimate)"), value: duration(stats.savedSeconds))
             } footer: {
-                Text("Temps gagné: le temps qu'il aurait fallu pour taper ces mots à \(Int(Stats.typingWordsPerMinute)) mots/min, moins le temps passé à les dicter.")
+                Text(tr("Temps gagné: le temps qu'il aurait fallu pour taper ces mots à \(Int(Stats.typingWordsPerMinute)) mots/min, moins le temps passé à les dicter.", "Time saved: the time it would have taken to type these words at \(Int(Stats.typingWordsPerMinute)) words/min, minus the time spent dictating them."))
             }
             Section {
-                Button("Remettre les statistiques à zéro…", role: .destructive) { confirmReset = true }
+                Button(tr("Remettre les statistiques à zéro…", "Reset Statistics…"), role: .destructive) { confirmReset = true }
                     .disabled(stats.dictations == 0)
             }
         }
-        .confirmationDialog("Remettre les statistiques à zéro?", isPresented: $confirmReset) {
-            Button("Remettre à zéro", role: .destructive) { state.stats.reset() }
+        .confirmationDialog(tr("Remettre les statistiques à zéro?", "Reset statistics?"), isPresented: $confirmReset) {
+            Button(tr("Remettre à zéro", "Reset"), role: .destructive) { state.stats.reset() }
         }
     }
 
@@ -647,16 +655,16 @@ struct DiagnosticSettings: View {
 
     var body: some View {
         Form {
-            Section("Dernières dictées") {
+            Section(tr("Dernières dictées", "Recent Dictations")) {
                 if state.diagnostics.isEmpty {
-                    Text("Aucune dictée depuis le lancement.").foregroundStyle(.secondary)
+                    Text(tr("Aucune dictée depuis le lancement.", "No dictations since launch.")).foregroundStyle(.secondary)
                 } else {
                     Grid(alignment: .trailing, horizontalSpacing: 18, verticalSpacing: 6) {
                         GridRow {
-                            Text("Heure").gridColumnAlignment(.leading)
+                            Text(tr("Heure", "Time")).gridColumnAlignment(.leading)
                             Text("Audio")
                             Text("Transcription")
-                            Text("Nettoyage")
+                            Text(tr("Nettoyage", "Cleanup"))
                             Text("Total")
                         }
                         .font(.caption)
@@ -677,18 +685,18 @@ struct DiagnosticSettings: View {
                 }
             }
             Section {
-                LabeledContent("Mémoire utilisée", value: ByteCountFormatter.string(fromByteCount: memory, countStyle: .memory))
+                LabeledContent(tr("Mémoire utilisée", "Memory used"), value: ByteCountFormatter.string(fromByteCount: memory, countStyle: .memory))
                 LabeledContent("Version", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "dev")
             }
             Section {
-                Toggle("Garder l'audio des dictées pour le banc d'essai", isOn: $keepAudio)
-                Button("Afficher le dossier du banc d'essai") {
+                Toggle(tr("Garder l'audio des dictées pour le banc d'essai", "Keep dictation audio for the benchmark"), isOn: $keepAudio)
+                Button(tr("Afficher le dossier du banc d'essai", "Show Benchmark Folder")) {
                     try? FileManager.default.createDirectory(at: BenchRecorder.folder, withIntermediateDirectories: true)
                     NSWorkspace.shared.activateFileViewerSelecting([BenchRecorder.folder])
                 }
-                Button("Revoir l'assistant de premier lancement") { state.showOnboarding() }
+                Button(tr("Revoir l'assistant de premier lancement", "Show Welcome Assistant Again")) { state.showOnboarding() }
             } footer: {
-                Text("Le total va du relâchement de la touche au collage. Il passe en rouge au-delà de 1 s.")
+                Text(tr("Le total va du relâchement de la touche au collage. Il passe en rouge au-delà de 1 s.", "Total runs from key release to paste. It turns red above 1 s."))
             }
         }
         .onAppear { memory = Self.memoryFootprint() }

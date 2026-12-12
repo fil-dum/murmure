@@ -1,0 +1,2 @@
+"NSMicrophoneUsageDescription" = "murmure listens to your voice while you hold the dictation key. Audio stays on this Mac.";
+"NSSpeechRecognitionUsageDescription" = "murmure transcribes your dictation on this Mac.";

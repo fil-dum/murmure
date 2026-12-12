@@ -45,6 +45,12 @@ struct DiagnosticEntry: Identifiable {
     let words: Int
 }
 
+/// Audio de la dernière dictée, gardé en mémoire seulement (jamais sur le disque) pour la réessayer.
+struct LastAudio {
+    let samples: [Float]
+    let translate: Bool
+}
+
 /// État central de l'app: permissions, touches, moteur, pipeline, stockage.
 @MainActor
 @Observable
@@ -61,6 +67,8 @@ final class AppState {
     private(set) var hotkeyActive = false
     private(set) var engineStatus: EngineStatus = .loading
     private(set) var diagnostics: [DiagnosticEntry] = []
+    /// Dernière dictée réessayable (réussie, vide, échouée ou annulée).
+    private(set) var lastAudio: LastAudio?
     /// Incrémenté à chaque changement de réglage stocké dans UserDefaults, pour rafraîchir les vues.
     private var settingsRevision = 0
 
@@ -113,7 +121,10 @@ final class AppState {
         dictation.onStart = { [weak self] in self?.dictationStarted() }
         dictation.onEnd = { [weak self] in self?.dictationEnded() }
         dictation.onResult = { [weak self] result in self?.record(result) }
-        dictation.onFailure = { reason, samples in
+        dictation.insert = { [weak self] text in self?.insert(text) ?? .pasted }
+        dictation.onCancel = { [weak self] samples in self?.keepForRetry(samples) }
+        dictation.onFailure = { [weak self] reason, samples in
+            self?.keepForRetry(samples)
             let seconds = Double(samples.count) / AudioConstants.sampleRate
             log.info("Dictée sans résultat: \(reason, privacy: .public), \(seconds, format: .fixed(precision: 2)) s d'audio")
             if UserDefaults.standard.bool(forKey: SettingsKey.keepAudio), !samples.isEmpty {
@@ -141,8 +152,16 @@ final class AppState {
         dictation.handle(event)
     }
 
-    /// Au début de l'écoute: fige le contexte (app cible, ton) et prépare le nettoyage.
+    /// Au début de l'écoute: fige le contexte et prépare la suite.
     private func dictationStarted() {
+        prepareContext()
+        if pauseMedia { media.pauseIfPlaying() }
+        log.info("Micro utilisé: \(self.activeMicrophoneName, privacy: .public)")
+        if sounds { NSSound(named: "Tink")?.play() }
+    }
+
+    /// Fige l'app cible et le ton, et prépare le nettoyage.
+    private func prepareContext() {
         targetApp = NSWorkspace.shared.frontmostApplication
         let rules = RuleCleaner(dictionary: dictionary.entries)
         let cleaner = cleaner
@@ -165,9 +184,46 @@ final class AppState {
         } else {
             dictation.format = nil
         }
-        if pauseMedia { media.pauseIfPlaying() }
-        log.info("Micro utilisé: \(self.activeMicrophoneName, privacy: .public)")
-        if sounds { NSSound(named: "Tink")?.play() }
+    }
+
+    /// Colle seulement dans l'app où la dictée a commencé. Si une autre app est passée devant,
+    /// le texte n'y est pas tapé: il reste au presse-papiers (voir `record`).
+    private func insert(_ text: String) -> InsertOutcome {
+        if let target = targetApp, let front = NSWorkspace.shared.frontmostApplication,
+           front.processIdentifier != target.processIdentifier {
+            log.info("App changée pendant la dictée: texte copié, pas collé")
+            return .held(tr("Copié: l'app a changé", "Copied: app changed"))
+        }
+        return TextInserter.paste(text) == .pasted
+            ? .pasted : .held(tr("Champ sécurisé: texte copié", "Secure field: text copied"))
+    }
+
+    private func keepForRetry(_ samples: [Float]) {
+        guard Double(samples.count) / AudioConstants.sampleRate >= 0.25 else { return }
+        lastAudio = LastAudio(samples: samples, translate: translating)
+    }
+
+    /// Retranscrit la dernière dictée avec le moteur et les réglages actuels, et colle le
+    /// résultat dans l'app au premier plan.
+    func retryLast() {
+        guard let last = lastAudio, dictation.phase != .processing, !dictation.phase.isListening else { return }
+        translating = last.translate
+        prepareContext()
+        log.info("Réessai de la dernière dictée")
+        dictation.retry(last.samples)
+    }
+
+    /// Ajoute une correction au dictionnaire (ou remplace celle du même terme entendu).
+    /// Elle vaut dès la dictée suivante; les dictées passées ne changent pas.
+    func addCorrection(heard: String, written: String) {
+        let heard = heard.trimmingCharacters(in: .whitespacesAndNewlines)
+        let written = written.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !heard.isEmpty, !written.isEmpty else { return }
+        if let index = dictionary.entries.firstIndex(where: { $0.heard.caseInsensitiveCompare(heard) == .orderedSame }) {
+            dictionary.entries[index].written = written
+        } else {
+            dictionary.entries.append(DictionaryEntry(heard: heard, written: written))
+        }
     }
 
     private func dictationEnded() {
@@ -195,6 +251,7 @@ final class AppState {
             nettoyage \(m.cleanupSeconds * 1000, format: .fixed(precision: 0)) ms, \
             total \(m.totalSeconds * 1000, format: .fixed(precision: 0)) ms
             """)
+        lastAudio = LastAudio(samples: result.samples, translate: translating)
         if !result.pasted { TextInserter.copy(result.text) }
         if sounds, result.pasted { NSSound(named: "Pop")?.play() }
 
@@ -229,10 +286,12 @@ final class AppState {
                 let clock = ContinuousClock()
                 let start = clock.now
                 let samples = try await Task.detached { try AudioFileLoader.load(url) }.value
-                let raw = try await transcriber.transcribe(samples)
+                let raw = HallucinationGuard.filter(
+                    try await transcriber.transcribe(samples),
+                    audioSeconds: Double(samples.count) / AudioConstants.sampleRate)
                 let text = rules.clean(raw)
                 guard !text.isEmpty else {
-                    self.finishPreview(.failed("Rien entendu"))
+                    self.finishPreview(.failed(tr("Rien entendu", "Nothing heard")))
                     return
                 }
                 TextInserter.copy(text)
@@ -242,9 +301,9 @@ final class AppState {
                     words: text.split(whereSeparator: \.isWhitespace).count,
                     audioSeconds: Double(samples.count) / AudioConstants.sampleRate,
                     totalSeconds: Double(elapsed.components.seconds), kind: "file"))
-                self.finishPreview(.done("Copié"))
+                self.finishPreview(.done(tr("Copié", "Copied")))
             } catch {
-                self.finishPreview(.failed("Fichier illisible"))
+                self.finishPreview(.failed(tr("Fichier illisible", "Unreadable file")))
             }
         }
     }
@@ -417,7 +476,7 @@ final class AppState {
     var activeMicrophoneName: String {
         _ = settingsRevision
         if let uid = recorder.deviceUID, let device = AudioDevices.device(uid: uid) { return device.name }
-        return AudioDevices.defaultInput()?.name ?? "Entrée du système"
+        return AudioDevices.defaultInput()?.name ?? tr("Entrée du système", "System input")
     }
 
     var isPaused: Bool {

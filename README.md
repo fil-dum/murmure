@@ -12,7 +12,10 @@ Dictée vocale pour Mac, entièrement locale, qui vit dans le notch. Tu tiens un
 - **Paragraphes et listes.** Une énumération devient une liste à puces, des étapes numérotées deviennent une liste numérotée, un changement de sujet annoncé ouvre un paragraphe.
 - **Dictée traduite.** Une deuxième touche colle la traduction de ce que tu dis.
 - **Fichier audio.** Glisse un enregistrement sur le notch pour le transcrire.
-- **Le reste.** Dictionnaire personnel, historique consultable, raccourci pour recoller la dernière dictée, pause de la musique pendant la dictée, statistiques.
+- **Collage sûr.** Le texte va seulement dans l'app où la dictée a commencé. Si une autre app est passée devant, il reste au presse-papiers.
+- **Réessayer.** La dernière dictée (même annulée avec Échap) se retranscrit depuis le menu ou la palette, par exemple après un changement de moteur. L'audio reste en mémoire, jamais sur le disque.
+- **Corriger partout.** Dans la palette, ⌘E sur une dictée ajoute au dictionnaire le mot mal compris et sa bonne graphie.
+- **Le reste.** Dictionnaire personnel, historique consultable, raccourci pour recoller la dernière dictée, pause de la musique pendant la dictée, statistiques. L'interface suit la langue du Mac (français ou anglais).
 
 Pensé pour le français québécois mêlé d'anglais.
 

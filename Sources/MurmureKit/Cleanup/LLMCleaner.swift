@@ -9,22 +9,27 @@ public enum CleanupStyle: String, CaseIterable, Codable, Identifiable, Sendable 
 
     public var title: String {
         switch self {
-        case .raw: "Brut (règles seulement)"
-        case .light: "Léger (ponctuation)"
+        case .raw: tr("Brut (règles seulement)", "Raw (rules only)")
+        case .light: tr("Léger (ponctuation)", "Light (punctuation)")
         case .standard: "Standard"
-        case .formal: "Soigné"
-        case .casual: "Relâché"
+        case .formal: tr("Soigné", "Polished")
+        case .casual: tr("Relâché", "Casual")
         }
     }
 
     private static let keepWords = """
-        - Garde les mots de la personne, dans le même ordre, y compris le registre familier \
+        - Garde les mots de la personne (sauf ce qu'elle corrige), dans le même ordre, y compris le registre familier \
         québécois (« pis », « faque », « on a », « ça marche pas »). Ne remplace aucun mot par un \
         synonyme et n'ajoute pas de « ne » de négation.
         """
     private static let selfCorrection = """
-        - Quand la personne se corrige (« non, je veux dire », « en fait non », « pardon »), \
-        supprime ce qui est corrigé et garde seulement la correction.
+        - Quand la personne se reprend (« non, je veux dire », « en fait non », « attends », \
+        « oups », « pardon », « correction », « je me suis trompé », « je recommence », \
+        « I mean », « scratch that »), supprime ce qu'elle corrige et la marque de \
+        correction, et garde seulement la version corrigée. Si elle corrige un seul mot, remets-le \
+        à sa place dans la phrase. Si elle redit toute la phrase, garde seulement la nouvelle phrase.
+          Dictée: on a commandé les roulements chez McMaster là je me suis trompé on les a commandés chez Misumi
+          Texte: On les a commandés chez Misumi.
         """
     private static let examples = """
         Exemples:
@@ -92,10 +97,10 @@ public actor LLMCleaner {
     public nonisolated static var unavailableReason: String? {
         switch SystemLanguageModel.default.availability {
         case .available: nil
-        case .unavailable(.deviceNotEligible): "Ce Mac ne prend pas en charge Apple Intelligence."
-        case .unavailable(.appleIntelligenceNotEnabled): "Apple Intelligence est désactivé dans Réglages Système."
-        case .unavailable(.modelNotReady): "Le modèle d'Apple Intelligence est en cours de téléchargement."
-        case .unavailable: "Le modèle de langage du système est indisponible."
+        case .unavailable(.deviceNotEligible): tr("Ce Mac ne prend pas en charge Apple Intelligence.", "This Mac does not support Apple Intelligence.")
+        case .unavailable(.appleIntelligenceNotEnabled): tr("Apple Intelligence est désactivé dans Réglages Système.", "Apple Intelligence is turned off in System Settings.")
+        case .unavailable(.modelNotReady): tr("Le modèle d'Apple Intelligence est en cours de téléchargement.", "The Apple Intelligence model is downloading.")
+        case .unavailable: tr("Le modèle de langage du système est indisponible.", "The system language model is unavailable.")
         }
     }
 
@@ -218,6 +223,13 @@ public actor LLMCleaner {
         guard !output.isEmpty else { return false }
         let ratio = Double(output.count) / Double(max(input.count, 1))
         switch task {
+        case .clean where SelfCorrection.hasCue(input):
+            // La personne se reprend: le texte peut fondre de moitié et plus. Il ne doit
+            // alors contenir presque que des mots dictés, pour que le modèle n'ait pas
+            // répondu au contenu.
+            guard ratio > 0.2 && ratio < 1.3, let shares = TextFormatter.wordShares(output, of: input)
+            else { return false }
+            return shares.invented <= 0.15
         case .clean: return ratio > 0.5 && ratio < 1.3
         case .translate: return ratio > 0.4 && ratio < 2.0
         case .format: return ratio > 0.7 && ratio < 1.5 && TextFormatter.keepsWords(output, of: input)

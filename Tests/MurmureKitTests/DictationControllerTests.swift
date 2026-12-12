@@ -34,7 +34,7 @@ final class Harness {
         controller.transcriber = FakeTranscriber()
         controller.insert = { [unowned self] text in
             self.pasted.append(text)
-            return true
+            return .pasted
         }
         controller.doubleTapWindow = 0.05
         controller.resultDisplayTime = 0.05
@@ -123,5 +123,40 @@ final class Harness {
     h.controller.isEnabled = false
     h.controller.handle(.down)
     #expect(h.controller.phase == .idle)
+    #expect(h.capture.started == 0)
+}
+
+@MainActor
+@Test func heldTextIsNotReportedAsPasted() async {
+    let h = Harness()
+    var results: [DictationResult] = []
+    h.controller.insert = { _ in .held("Copié: l'app a changé") }
+    h.controller.onResult = { results.append($0) }
+    h.controller.handle(.down)
+    h.advance(1)
+    h.controller.handle(.up)
+    await h.waitUntil { !results.isEmpty }
+    #expect(results.first?.pasted == false)
+    #expect(h.controller.phase == .failed("Copié: l'app a changé"))
+}
+
+@MainActor
+@Test func escapeHandsBackTheAudio() {
+    let h = Harness()
+    var kept: [Float] = []
+    h.controller.onCancel = { kept = $0 }
+    h.controller.handle(.down)
+    h.advance(1)
+    h.controller.handle(.escape)
+    #expect(kept.count == h.capture.audio.count)
+}
+
+@MainActor
+@Test func retryTranscribesKeptAudioAgain() async {
+    let h = Harness()
+    h.controller.retry(h.capture.audio)
+    #expect(h.controller.phase == .processing)
+    await h.waitUntil { !h.pasted.isEmpty }
+    #expect(h.pasted == ["bonjour le monde"])
     #expect(h.capture.started == 0)
 }

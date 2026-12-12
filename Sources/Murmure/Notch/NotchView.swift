@@ -37,7 +37,7 @@ struct NotchView: View {
     @AppStorage(SettingsKey.showWithoutNotch) private var showWithoutNotch = true
 
     private var island: IslandKind {
-        if model.dropHover { return .message("Déposer pour transcrire", symbol: "waveform.badge.plus") }
+        if model.dropHover { return .message(tr("Déposer pour transcrire", "Drop to transcribe"), symbol: "waveform.badge.plus") }
         if !geometry.hasNotch, !showWithoutNotch { return .hidden }
         switch dictation.phase {
         case .idle: return .hidden

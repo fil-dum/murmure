@@ -49,11 +49,11 @@ enum HistoryRetention: Int, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .never: "Ne rien garder"
-        case .day: "1 jour"
-        case .week: "7 jours"
-        case .month: "30 jours"
-        case .forever: "Toujours"
+        case .never: tr("Ne rien garder", "Keep nothing")
+        case .day: tr("1 jour", "1 day")
+        case .week: tr("7 jours", "7 days")
+        case .month: tr("30 jours", "30 days")
+        case .forever: tr("Toujours", "Forever")
         }
     }
 }

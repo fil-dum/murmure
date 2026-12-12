@@ -16,7 +16,7 @@ struct TriggerKeyRecorder: View {
 
     var body: some View {
         VStack(alignment: .trailing, spacing: 4) {
-            Button(recording ? "Appuie sur la touche… (Échap pour annuler)" : idleTitle) {
+            Button(recording ? tr("Appuie sur la touche… (Échap pour annuler)", "Press the key… (Esc to cancel)") : idleTitle) {
                 recording ? stop() : start()
             }
             if let message {
@@ -47,7 +47,7 @@ struct TriggerKeyRecorder: View {
             if TriggerKey.isAllowed(keyCode: event.keyCode) {
                 message = onRecord(key)
             } else {
-                message = "Cette touche sert trop ailleurs. Choisis Fn, Option, Commande droite, Contrôle ou une touche de fonction."
+                message = tr("Cette touche sert trop ailleurs. Choisis Fn, Option, Commande droite, Contrôle ou une touche de fonction.", "This key is used too much elsewhere. Choose Fn, Option, Right Command, Control or a function key.")
             }
             stop()
             return nil

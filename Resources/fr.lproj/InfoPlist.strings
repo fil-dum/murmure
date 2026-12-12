@@ -1,0 +1,2 @@
+"NSMicrophoneUsageDescription" = "murmure écoute ta voix pendant que tu tiens la touche de dictée. L'audio reste sur ce Mac.";
+"NSSpeechRecognitionUsageDescription" = "murmure transcrit ta dictée sur ce Mac.";

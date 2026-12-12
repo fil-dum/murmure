@@ -30,6 +30,12 @@ final class PaletteModel {
         didSet { selection = 0 }
     }
     var selection = 0
+    /// Dictée en cours de correction (« Corriger… »): la palette montre le formulaire.
+    var correcting: HistoryItem?
+    var heard = ""
+    var written = ""
+    /// Message passager du bas de la palette.
+    var notice: String?
     @ObservationIgnored unowned let state: AppState
     @ObservationIgnored var openSettings: (() -> Void)?
 
@@ -47,13 +53,50 @@ final class PaletteModel {
             : commands.map(PaletteRow.command) + history.map(PaletteRow.history)
     }
 
+    var selectedHistory: HistoryItem? {
+        let rows = rows
+        guard rows.indices.contains(selection), case .history(let item) = rows[selection] else { return nil }
+        return item
+    }
+
+    func startCorrection(_ item: HistoryItem) {
+        heard = ""
+        written = ""
+        notice = nil
+        correcting = item
+    }
+
+    func cancelCorrection() {
+        correcting = nil
+    }
+
+    func saveCorrection() {
+        let heard = heard.trimmingCharacters(in: .whitespacesAndNewlines)
+        let written = written.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !heard.isEmpty, !written.isEmpty else { return }
+        state.addCorrection(heard: heard, written: written)
+        correcting = nil
+        let message = tr("Ajouté au dictionnaire: \(heard) → \(written)", "Added to dictionary: \(heard) → \(written)")
+        notice = message
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(3))
+            if self?.notice == message { self?.notice = nil }
+        }
+    }
+
     private var commands: [PaletteCommand] {
-        var list = [
-            PaletteCommand(id: "settings", title: "Ouvrir les réglages", symbol: "gearshape") { [weak self] in
+        var list: [PaletteCommand] = []
+        if state.lastAudio != nil {
+            list.append(PaletteCommand(id: "retry", title: tr("Réessayer la dernière dictée", "Retry Last Dictation"), symbol: "arrow.clockwise") { [weak self] in
+                self?.state.retryLast()
+            })
+        }
+        list += [
+            PaletteCommand(id: "settings", title: tr("Ouvrir les réglages", "Open Settings"), symbol: "gearshape") { [weak self] in
                 self?.openSettings?()
             },
             PaletteCommand(
-                id: "pause", title: state.isPaused ? "Reprendre Murmure" : "Mettre Murmure en pause",
+                id: "pause", title: state.isPaused ? tr("Reprendre murmure", "Resume murmure") : tr("Mettre murmure en pause", "Pause murmure"),
                 symbol: state.isPaused ? "play" : "pause"
             ) { [weak self] in
                 self?.state.isPaused.toggle()
@@ -61,12 +104,12 @@ final class PaletteModel {
         ]
         let current = state.microphoneUID
         if current != nil {
-            list.append(PaletteCommand(id: "mic-default", title: "Micro: entrée par défaut du système", symbol: "mic") { [weak self] in
+            list.append(PaletteCommand(id: "mic-default", title: tr("Micro: entrée par défaut du système", "Microphone: system default input"), symbol: "mic") { [weak self] in
                 self?.state.microphoneUID = nil
             })
         }
         for device in AudioDevices.inputs() where device.uid != current {
-            list.append(PaletteCommand(id: "mic-\(device.uid)", title: "Micro: \(device.name)", symbol: "mic") { [weak self] in
+            list.append(PaletteCommand(id: "mic-\(device.uid)", title: tr("Micro: \(device.name)", "Microphone: \(device.name)"), symbol: "mic") { [weak self] in
                 self?.state.microphoneUID = device.uid
             })
         }
@@ -123,6 +166,8 @@ final class PaletteWindowController: NSObject, NSWindowDelegate {
     func show() {
         model.query = ""
         model.selection = 0
+        model.correcting = nil
+        model.notice = nil
         if let screen = NSScreen.main {
             let frame = screen.visibleFrame
             panel.setFrameOrigin(CGPoint(
@@ -148,6 +193,20 @@ final class PaletteWindowController: NSObject, NSWindowDelegate {
         guard monitor == nil else { return }
         monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard let self, self.panel.isKeyWindow else { return event }
+            if self.model.correcting != nil {
+                // Formulaire de correction: Retour enregistre, Échap revient à la liste.
+                switch event.keyCode {
+                case 53: self.model.cancelCorrection()
+                case 36, 76: self.model.saveCorrection()
+                default: return event
+                }
+                return nil
+            }
+            if event.keyCode == 14, event.modifierFlags.contains(.command) {
+                // Commande+E: corriger la dictée choisie.
+                if let item = self.model.selectedHistory { self.model.startCorrection(item) }
+                return nil
+            }
             switch event.keyCode {
             case 53:
                 self.hide()

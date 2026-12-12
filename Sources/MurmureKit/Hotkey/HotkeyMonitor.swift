@@ -18,17 +18,17 @@ public struct TriggerKey: Hashable, Codable, Sendable, Identifiable {
 
     private static let modifiers: [UInt16: (title: String, flag: CGEventFlags)] = [
         63: ("Fn (Globe)", .maskSecondaryFn),
-        61: ("Option droite", .maskAlternate),
-        58: ("Option gauche", .maskAlternate),
-        54: ("Commande droite", .maskCommand),
-        62: ("Contrôle droite", .maskControl),
-        59: ("Contrôle gauche", .maskControl),
+        61: (tr("Option droite", "Right Option"), .maskAlternate),
+        58: (tr("Option gauche", "Left Option"), .maskAlternate),
+        54: (tr("Commande droite", "Right Command"), .maskCommand),
+        62: (tr("Contrôle droite", "Right Control"), .maskControl),
+        59: (tr("Contrôle gauche", "Left Control"), .maskControl),
     ]
 
     private static let functionKeys: [UInt16: String] = [
         122: "F1", 120: "F2", 99: "F3", 118: "F4", 96: "F5", 97: "F6", 98: "F7", 100: "F8",
         101: "F9", 109: "F10", 103: "F11", 111: "F12", 105: "F13", 107: "F14", 113: "F15",
-        106: "F16", 64: "F17", 79: "F18", 80: "F19", 90: "F20", 110: "Menu", 114: "Aide",
+        106: "F16", 64: "F17", 79: "F18", 80: "F19", 90: "F20", 110: "Menu", 114: tr("Aide", "Help"),
     ]
 
     /// Maj, Verr. maj et Commande gauche servent trop ailleurs (majuscules, Cmd+C…): les
@@ -39,7 +39,7 @@ public struct TriggerKey: Hashable, Codable, Sendable, Identifiable {
     }
 
     public var title: String {
-        Self.modifiers[keyCode]?.title ?? Self.functionKeys[keyCode] ?? "Touche \(keyCode)"
+        Self.modifiers[keyCode]?.title ?? Self.functionKeys[keyCode] ?? tr("Touche \(keyCode)", "Key \(keyCode)")
     }
 
     /// Le drapeau de la touche modificatrice; nil pour une touche de fonction.

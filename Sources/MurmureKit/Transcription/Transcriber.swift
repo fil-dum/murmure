@@ -41,9 +41,9 @@ public enum TranscriptionError: LocalizedError {
 
     public var errorDescription: String? {
         switch self {
-        case .notPrepared: "Le moteur de transcription n'est pas chargé."
-        case .unsupportedLocale(let id): "Langue non offerte par ce moteur: \(id)."
-        case .audioConversionFailed: "Conversion audio impossible."
+        case .notPrepared: tr("Le moteur de transcription n'est pas chargé.", "The transcription engine is not loaded.")
+        case .unsupportedLocale(let id): tr("Langue non offerte par ce moteur: \(id).", "Language not offered by this engine: \(id).")
+        case .audioConversionFailed: tr("Conversion audio impossible.", "Audio conversion failed.")
         }
     }
 }

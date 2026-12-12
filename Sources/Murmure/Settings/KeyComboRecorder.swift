@@ -10,7 +10,7 @@ struct KeyComboRecorder: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            Button(recording ? "Tape le raccourci…" : (combo?.display ?? "Aucun")) {
+            Button(recording ? tr("Tape le raccourci…", "Type the shortcut…") : (combo?.display ?? tr("Aucun", "None"))) {
                 recording ? stop() : start()
             }
             .frame(minWidth: 110)
@@ -21,7 +21,7 @@ struct KeyComboRecorder: View {
                     Image(systemName: "xmark.circle.fill")
                 }
                 .buttonStyle(.borderless)
-                .help("Désactiver ce raccourci")
+                .help(tr("Désactiver ce raccourci", "Turn off this shortcut"))
             }
         }
         .onDisappear { stop() }
@@ -56,16 +56,16 @@ struct KeyComboRecorder: View {
 
     private static func label(for event: NSEvent) -> String {
         switch event.keyCode {
-        case 49: return "Espace"
-        case 36: return "Retour"
+        case 49: return tr("Espace", "Space")
+        case 36: return tr("Retour", "Return")
         case 48: return "Tab"
-        case 51: return "Suppr"
+        case 51: return tr("Suppr", "Delete")
         case 123: return "←"
         case 124: return "→"
         case 125: return "↓"
         case 126: return "↑"
         default:
-            return event.charactersIgnoringModifiers?.uppercased() ?? "Touche \(event.keyCode)"
+            return event.charactersIgnoringModifiers?.uppercased() ?? tr("Touche \(event.keyCode)", "Key \(event.keyCode)")
         }
     }
 }

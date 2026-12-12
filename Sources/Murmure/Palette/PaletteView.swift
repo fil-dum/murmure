@@ -5,13 +5,18 @@ import SwiftUI
 struct PaletteView: View {
     @Bindable var model: PaletteModel
     let activate: (PaletteRow) -> Void
-    @FocusState private var focused: Bool
+    @FocusState private var focus: Field?
+
+    enum Field { case search, heard, written }
 
     var body: some View {
         VStack(spacing: 0) {
             VStack(spacing: 0) {
                 searchField
-                if !model.rows.isEmpty {
+                if let item = model.correcting {
+                    Divider().padding(.horizontal, 16)
+                    correctionForm(item)
+                } else if !model.rows.isEmpty {
                     Divider().padding(.horizontal, 16)
                     results
                 }
@@ -22,7 +27,43 @@ struct PaletteView: View {
         }
         .padding(10)
         .frame(width: 680, height: 460, alignment: .top)
-        .onAppear { focused = true }
+        .onAppear { focus = .search }
+        .onChange(of: model.correcting?.id) { _, id in
+            focus = id == nil ? .search : .heard
+        }
+    }
+
+    /// « Corriger… »: une correction du dictionnaire tirée d'une dictée de l'historique.
+    private func correctionForm(_ item: HistoryItem) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(tr("Corriger partout", "Fix Everywhere"))
+                .font(.headline)
+            Text(item.text)
+                .lineLimit(4)
+                .foregroundStyle(.secondary)
+                .textSelection(.enabled)
+            Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 8) {
+                GridRow {
+                    Text(tr("Entendu", "Heard"))
+                    TextField(tr("ex. on shape", "e.g. on shape"), text: $model.heard)
+                        .textFieldStyle(.roundedBorder)
+                        .focused($focus, equals: .heard)
+                }
+                GridRow {
+                    Text(tr("Écrit", "Written"))
+                    TextField(tr("ex. Onshape", "e.g. Onshape"), text: $model.written)
+                        .textFieldStyle(.roundedBorder)
+                        .focused($focus, equals: .written)
+                }
+            }
+            Text(tr(
+                "Vaut dès la prochaine dictée. Les dictées passées ne changent pas.",
+                "Applies from the next dictation. Past dictations stay as they are."))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        .padding(20)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var searchField: some View {
@@ -30,10 +71,10 @@ struct PaletteView: View {
             Image(systemName: "waveform")
                 .font(.system(size: 22, weight: .medium))
                 .foregroundStyle(.secondary)
-            TextField("Chercher une dictée ou une commande", text: $model.query)
+            TextField(tr("Chercher une dictée ou une commande", "Search dictations or commands"), text: $model.query)
                 .textFieldStyle(.plain)
                 .font(.system(size: 24, weight: .regular))
-                .focused($focused)
+                .focused($focus, equals: .search)
         }
         .padding(.horizontal, 20)
         .frame(height: 60)
@@ -44,7 +85,9 @@ struct PaletteView: View {
             ScrollView {
                 LazyVStack(spacing: 2) {
                     ForEach(Array(model.rows.enumerated()), id: \.element.id) { index, row in
-                        PaletteRowView(row: row, selected: index == model.selection)
+                        PaletteRowView(row: row, selected: index == model.selection) { item in
+                            model.startCorrection(item)
+                        }
                             .id(index)
                             .contentShape(Rectangle())
                             .onTapGesture { activate(row) }
@@ -62,11 +105,21 @@ struct PaletteView: View {
 
     private var footer: some View {
         HStack(spacing: 14) {
-            Text("↩ Coller")
-            Text("⌘↩ Copier")
-            Text("esc Fermer")
+            if model.correcting != nil {
+                Text(tr("↩ Ajouter au dictionnaire", "↩ Add to Dictionary"))
+                Text(tr("esc Retour", "esc Back"))
+            } else if let notice = model.notice {
+                Text(notice)
+            } else {
+                Text(tr("↩ Coller", "↩ Paste"))
+                Text(tr("⌘↩ Copier", "⌘↩ Copy"))
+                if model.selectedHistory != nil {
+                    Text(tr("⌘E Corriger", "⌘E Fix"))
+                }
+                Text(tr("esc Fermer", "esc Close"))
+            }
             Spacer()
-            Text("Murmure")
+            Text("murmure")
         }
         .font(.caption)
         .foregroundStyle(.tertiary)
@@ -78,6 +131,7 @@ struct PaletteView: View {
 struct PaletteRowView: View {
     let row: PaletteRow
     let selected: Bool
+    let correct: (HistoryItem) -> Void
 
     var body: some View {
         HStack(spacing: 12) {
@@ -95,6 +149,11 @@ struct PaletteRowView: View {
                 }
             }
             Spacer(minLength: 0)
+            if selected, case .history(let item) = row {
+                Button(tr("Corriger…", "Fix…")) { correct(item) }
+                    .buttonStyle(.borderless)
+                    .font(.caption)
+            }
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)

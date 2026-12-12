@@ -51,7 +51,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 }
                 dictation.preview(.processing)
                 try? await Task.sleep(for: .seconds(1.6))
-                dictation.preview(.done("Texte collé"))
+                dictation.preview(.done(tr("Texte collé", "Text pasted")))
                 try? await Task.sleep(for: .seconds(1.3))
                 dictation.preview(.idle)
                 try? await Task.sleep(for: .seconds(1.0))
@@ -59,7 +59,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     dictation.preview(.listening(handsFree: false), level: Float(0.2 + 0.3 * abs(sin(Double(step) / 5))))
                     try? await Task.sleep(for: .milliseconds(50))
                 }
-                dictation.preview(.failed("Rien entendu"))
+                dictation.preview(.failed(tr("Rien entendu", "Nothing heard")))
                 try? await Task.sleep(for: .seconds(1.5))
             }
         }

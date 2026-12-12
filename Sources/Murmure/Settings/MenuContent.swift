@@ -12,18 +12,23 @@ struct MenuContent: View {
         if let problem {
             Text(problem)
         }
-        Toggle("Mettre Murmure en pause", isOn: $state.isPaused)
+        Toggle(tr("Mettre murmure en pause", "Pause murmure"), isOn: $state.isPaused)
 
         Divider()
 
         if let last = state.lastText {
-            Button("Recoller la dernière dictée") { state.pasteLast() }
-            Button("Copier la dernière dictée") { TextInserter.copy(last) }
+            Button(tr("Recoller la dernière dictée", "Paste Last Dictation Again")) { state.pasteLast() }
+            Button(tr("Copier la dernière dictée", "Copy Last Dictation")) { TextInserter.copy(last) }
+        }
+        if state.lastAudio != nil {
+            Button(tr("Réessayer la dernière dictée", "Retry Last Dictation")) { state.retryLast() }
+        }
+        if state.lastText != nil || state.lastAudio != nil {
             Divider()
         }
 
-        Button("Historique…") { state.palette?.show() }
-        Button("Réglages…") {
+        Button(tr("Historique…", "History…")) { state.palette?.show() }
+        Button(tr("Réglages…", "Settings…")) {
             NSApp.activate(ignoringOtherApps: true)
             openSettings()
         }
@@ -31,7 +36,7 @@ struct MenuContent: View {
 
         Divider()
 
-        Button("Quitter Murmure") {
+        Button(tr("Quitter murmure", "Quit murmure")) {
             NSApp.terminate(nil)
         }
         .keyboardShortcut("q")
@@ -39,11 +44,11 @@ struct MenuContent: View {
 
     /// Ce qui empêche de dicter, s'il y a lieu.
     private var problem: String? {
-        if !state.permissions.allGranted { return "Permissions manquantes" }
-        if !state.hotkeyActive { return "Touche de dictée inactive" }
+        if !state.permissions.allGranted { return tr("Permissions manquantes", "Missing permissions") }
+        if !state.hotkeyActive { return tr("Touche de dictée inactive", "Dictation key inactive") }
         switch state.engineStatus {
-        case .loading: return "Chargement du modèle…"
-        case .failed: return "Modèle en échec"
+        case .loading: return tr("Chargement du modèle…", "Loading model…")
+        case .failed: return tr("Modèle en échec", "Model failed")
         case .ready: return nil
         }
     }
