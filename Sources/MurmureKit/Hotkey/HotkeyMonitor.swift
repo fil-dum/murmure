@@ -1,38 +1,51 @@
 import AppKit
 import CoreGraphics
 
-/// Touche modificatrice qui déclenche la dictée.
-public enum TriggerKey: String, CaseIterable, Identifiable, Sendable {
-    case fn, rightOption, rightCommand, rightControl
+/// Touche qui déclenche la dictée quand on la tient: une touche modificatrice (Fn, Option,
+/// Commande, Contrôle) ou une touche de fonction. Identifiée par son code matériel, donc
+/// « Option droite » et « Option gauche » sont deux touches différentes.
+public struct TriggerKey: Hashable, Codable, Sendable, Identifiable {
+    public let keyCode: UInt16
 
-    public var id: String { rawValue }
+    public init(keyCode: UInt16) { self.keyCode = keyCode }
+
+    public var id: UInt16 { keyCode }
+
+    public static let fn = TriggerKey(keyCode: 63)
+    public static let rightOption = TriggerKey(keyCode: 61)
+    public static let rightCommand = TriggerKey(keyCode: 54)
+    public static let rightControl = TriggerKey(keyCode: 62)
+
+    private static let modifiers: [UInt16: (title: String, flag: CGEventFlags)] = [
+        63: ("Fn (Globe)", .maskSecondaryFn),
+        61: ("Option droite", .maskAlternate),
+        58: ("Option gauche", .maskAlternate),
+        54: ("Commande droite", .maskCommand),
+        62: ("Contrôle droite", .maskControl),
+        59: ("Contrôle gauche", .maskControl),
+    ]
+
+    private static let functionKeys: [UInt16: String] = [
+        122: "F1", 120: "F2", 99: "F3", 118: "F4", 96: "F5", 97: "F6", 98: "F7", 100: "F8",
+        101: "F9", 109: "F10", 103: "F11", 111: "F12", 105: "F13", 107: "F14", 113: "F15",
+        106: "F16", 64: "F17", 79: "F18", 80: "F19", 90: "F20", 110: "Menu", 114: "Aide",
+    ]
+
+    /// Maj, Verr. maj et Commande gauche servent trop ailleurs (majuscules, Cmd+C…): les
+    /// tenir lancerait une dictée à tout bout de champ. Les touches qui écrivent sont
+    /// refusées aussi.
+    public static func isAllowed(keyCode: UInt16) -> Bool {
+        modifiers[keyCode] != nil || functionKeys[keyCode] != nil
+    }
 
     public var title: String {
-        switch self {
-        case .fn: "Fn (Globe)"
-        case .rightOption: "Option droite"
-        case .rightCommand: "Commande droite"
-        case .rightControl: "Contrôle droite"
-        }
+        Self.modifiers[keyCode]?.title ?? Self.functionKeys[keyCode] ?? "Touche \(keyCode)"
     }
 
-    var keyCode: Int64 {
-        switch self {
-        case .fn: 63
-        case .rightOption: 61
-        case .rightCommand: 54
-        case .rightControl: 62
-        }
-    }
+    /// Le drapeau de la touche modificatrice; nil pour une touche de fonction.
+    var flag: CGEventFlags? { Self.modifiers[keyCode]?.flag }
 
-    var flag: CGEventFlags {
-        switch self {
-        case .fn: .maskSecondaryFn
-        case .rightOption: .maskAlternate
-        case .rightCommand: .maskCommand
-        case .rightControl: .maskControl
-        }
-    }
+    public var isModifier: Bool { flag != nil }
 }
 
 /// Raccourci clavier global: une touche et ses modificateurs.
@@ -68,7 +81,8 @@ public struct KeyCombo: Codable, Hashable, Sendable {
 public final class HotkeyMonitor {
     public enum Event: Sendable { case down, up, escape }
 
-    public var trigger: TriggerKey = .fn
+    /// Touches de dictée: n'importe laquelle démarre l'écoute.
+    public var triggers: [TriggerKey] = [.fn]
     /// Appelé sur le fil principal.
     public var onEvent: ((Event) -> Void)?
     /// Quand vrai, Échap est intercepté (et retiré du flux) pour annuler la dictée.
@@ -78,11 +92,14 @@ public final class HotkeyMonitor {
     public var onSecondaryEvent: ((Event) -> Void)?
     /// Raccourcis globaux. La frappe est retirée du flux quand elle correspond.
     public var combos: [KeyCombo: () -> Void] = [:]
+    /// Vrai pendant que les réglages enregistrent une touche: rien n'est intercepté.
+    public var isSuspended = false
 
     private var tap: CFMachPort?
     private var source: CFRunLoopSource?
-    private var isDown = false
-    private var secondaryDown = false
+    /// La touche de dictée tenue en ce moment, s'il y en a une.
+    private var held: TriggerKey?
+    private var secondaryHeld: TriggerKey?
 
     public init() {}
 
@@ -93,6 +110,7 @@ public final class HotkeyMonitor {
         guard tap == nil else { return true }
         let mask: CGEventMask =
             (1 << CGEventType.flagsChanged.rawValue) | (1 << CGEventType.keyDown.rawValue)
+            | (1 << CGEventType.keyUp.rawValue)
         let refcon = Unmanaged.passUnretained(self).toOpaque()
         guard let tap = CGEvent.tapCreate(
             tap: .cgSessionEventTap,
@@ -115,46 +133,89 @@ public final class HotkeyMonitor {
         if let source { CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes) }
         tap = nil
         source = nil
-        isDown = false
-        secondaryDown = false
+        held = nil
+        secondaryHeld = nil
     }
 
-    fileprivate func handle(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
-        switch type {
-        case .tapDisabledByTimeout, .tapDisabledByUserInput:
+    func handle(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
+        let pass = Unmanaged.passUnretained(event)
+        if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
             if let tap { CGEvent.tapEnable(tap: tap, enable: true) }
+            return pass
+        }
+        guard !isSuspended else { return pass }
+        let code = UInt16(truncatingIfNeeded: event.getIntegerValueField(.keyboardEventKeycode))
+        let secondary = secondaryTrigger.flatMap { triggers.contains($0) ? nil : $0 }
+        switch type {
         case .flagsChanged:
-            let code = event.getIntegerValueField(.keyboardEventKeycode)
-            if code == trigger.keyCode {
-                let nowDown = event.flags.contains(trigger.flag)
-                if nowDown != isDown {
-                    isDown = nowDown
-                    onEvent?(nowDown ? .down : .up)
-                }
-            } else if let secondary = secondaryTrigger, secondary != trigger, code == secondary.keyCode {
-                let nowDown = event.flags.contains(secondary.flag)
-                if nowDown != secondaryDown {
-                    secondaryDown = nowDown
-                    onSecondaryEvent?(nowDown ? .down : .up)
+            if let key = triggers.first(where: { $0.keyCode == code && $0.isModifier }) {
+                if let change = Self.modifierChange(key, flags: event.flags, held: &held) { onEvent?(change) }
+            } else if let key = secondary, key.isModifier, key.keyCode == code {
+                if let change = Self.modifierChange(key, flags: event.flags, held: &secondaryHeld) {
+                    onSecondaryEvent?(change)
                 }
             }
         case .keyDown:
-            let code = event.getIntegerValueField(.keyboardEventKeycode)
             if code == 53, capturesEscape() {
                 onEvent?(.escape)
                 return nil
             }
-            if !combos.isEmpty, event.getIntegerValueField(.keyboardEventAutorepeat) == 0 {
+            // Une touche de fonction choisie comme touche de dictée: retirée du flux, et ses
+            // répétitions automatiques ne comptent pas.
+            let isRepeat = event.getIntegerValueField(.keyboardEventAutorepeat) != 0
+            if let key = triggers.first(where: { $0.keyCode == code && !$0.isModifier }) {
+                if !isRepeat, held == nil {
+                    held = key
+                    onEvent?(.down)
+                }
+                return nil
+            }
+            if let key = secondary, !key.isModifier, key.keyCode == code {
+                if !isRepeat, secondaryHeld == nil {
+                    secondaryHeld = key
+                    onSecondaryEvent?(.down)
+                }
+                return nil
+            }
+            if !combos.isEmpty, !isRepeat {
                 let modifiers = event.flags.rawValue & KeyCombo.modifierMask
-                if let action = combos.first(where: { $0.key.keyCode == UInt16(code) && $0.key.modifiers == modifiers })?.value {
+                if let action = combos.first(where: { $0.key.keyCode == code && $0.key.modifiers == modifiers })?.value {
                     action()
                     return nil
                 }
             }
+        case .keyUp:
+            if let key = triggers.first(where: { $0.keyCode == code && !$0.isModifier }) {
+                if held == key {
+                    held = nil
+                    onEvent?(.up)
+                }
+                return nil
+            }
+            if let key = secondary, !key.isModifier, key.keyCode == code {
+                if secondaryHeld == key {
+                    secondaryHeld = nil
+                    onSecondaryEvent?(.up)
+                }
+                return nil
+            }
         default:
             break
         }
-        return Unmanaged.passUnretained(event)
+        return pass
+    }
+
+    /// Un changement d'état d'une touche modificatrice. L'événement porte le code de la
+    /// touche: si on la tenait, elle vient d'être relâchée, même si sa jumelle de l'autre
+    /// côté du clavier garde le drapeau levé.
+    private static func modifierChange(_ key: TriggerKey, flags: CGEventFlags, held: inout TriggerKey?) -> Event? {
+        if held == key {
+            held = nil
+            return .up
+        }
+        guard held == nil, let flag = key.flag, flags.contains(flag) else { return nil }
+        held = key
+        return .down
     }
 }
 

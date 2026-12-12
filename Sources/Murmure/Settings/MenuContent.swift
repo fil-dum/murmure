@@ -8,13 +8,15 @@ struct MenuContent: View {
 
     var body: some View {
         @Bindable var state = state
-        Text(statusLine)
+        // Quand tout va bien, pas de ligne d'état: le menu reste court.
+        if let problem {
+            Text(problem)
+        }
         Toggle("Mettre Murmure en pause", isOn: $state.isPaused)
 
         Divider()
 
         if let last = state.lastText {
-            Text(last.count > 60 ? String(last.prefix(60)) + "…" : last)
             Button("Recoller la dernière dictée") { state.pasteLast() }
             Button("Copier la dernière dictée") { TextInserter.copy(last) }
             Divider()
@@ -35,16 +37,14 @@ struct MenuContent: View {
         .keyboardShortcut("q")
     }
 
-    private var statusLine: String {
+    /// Ce qui empêche de dicter, s'il y a lieu.
+    private var problem: String? {
         if !state.permissions.allGranted { return "Permissions manquantes" }
         if !state.hotkeyActive { return "Touche de dictée inactive" }
         switch state.engineStatus {
         case .loading: return "Chargement du modèle…"
         case .failed: return "Modèle en échec"
-        case .ready: break
+        case .ready: return nil
         }
-        if state.isPaused { return "En pause" }
-        if state.dictation.phase.isListening { return "Écoute…" }
-        return "Prêt: tenir \(state.trigger.title)"
     }
 }

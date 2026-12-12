@@ -77,6 +77,8 @@ public actor LLMCleaner {
         case clean(CleanupStyle)
         /// Traduit la dictée (langue cible en clair, ex. « anglais »).
         case translate(to: String)
+        /// Met en paragraphes et en listes un texte déjà nettoyé, sans en changer les mots.
+        case format
     }
 
     private var ready: [String: LanguageModelSession] = [:]
@@ -116,14 +118,97 @@ public actor LLMCleaner {
         defer { prewarm(task) }
         do {
             let options = GenerationOptions(
-                sampling: .greedy, maximumResponseTokens: max(64, text.count))
+                sampling: .greedy, maximumResponseTokens: max(64, text.count) + 48)
             let response = try await session.respond(to: text, options: options)
             let output = Self.unwrap(response.content)
+            if ProcessInfo.processInfo.environment["MURMURE_DEBUG_LLM"] != nil {
+                FileHandle.standardError.write(Data("[modèle] \(response.content)\n".utf8))
+            }
             return Self.isPlausible(output, for: text, task: task) ? output : text
         } catch {
             return text
         }
     }
+
+    // MARK: - Paragraphes et listes
+
+    /// Met en paragraphes ou en liste un texte déjà nettoyé. Le modèle n'est appelé que si
+    /// le texte en a l'air (énumération, étapes, plusieurs sujets): sinon, aucun délai.
+    public func structure(_ text: String) async -> String {
+        guard Self.isAvailable, text.split(whereSeparator: \.isWhitespace).count >= 8 else { return text }
+        if TextFormatter.hasListCues(text) {
+            var listed = await run(.format, on: text)
+            // Pas d'espace avant le deux-points qui annonce la liste.
+            listed = listed.replacingOccurrences(
+                of: "[ \u{00A0}\u{202F}]+:(?=\n)", with: ":", options: .regularExpression)
+            // La personne a compté elle-même: la liste est numérotée, même si le modèle a mis des puces.
+            return TextFormatter.hasNumberCues(text) ? TextFormatter.numbered(listed) : listed
+        }
+        guard TextFormatter.wantsParagraphs(text) else { return text }
+        let sentences = TextFormatter.sentences(text)
+        let starts = await topicStarts(in: sentences)
+        return starts.isEmpty ? text : TextFormatter.join(sentences, startingParagraphsAt: starts)
+    }
+
+    /// Prépare les deux modèles de mise en forme, pour ne pas payer leur démarrage au collage.
+    public func prewarmStructure() {
+        prewarm(.format)
+        prewarm(instructions: Self.paragraphInstructions)
+    }
+
+    /// Numéros (à partir de 1) des phrases où la personne change de sujet. Le modèle ne rend
+    /// que des numéros: il ne peut pas toucher au texte.
+    func topicStarts(in sentences: [String]) async -> [Int] {
+        // Aucune phrase n'annonce un changement de sujet: inutile de déranger le modèle.
+        guard sentences.count >= 3, sentences.dropFirst().contains(where: TextFormatter.opensNewTopic) else {
+            return []
+        }
+        let key = Self.paragraphInstructions
+        let session = ready.removeValue(forKey: key) ?? Self.makeSession(instructions: key)
+        defer { prewarm(instructions: key) }
+        let prompt = sentences.enumerated().map { "\($0 + 1). \($1)" }.joined(separator: "\n")
+        do {
+            let options = GenerationOptions(sampling: .greedy, maximumResponseTokens: 24)
+            let response = try await session.respond(to: prompt, options: options)
+            if ProcessInfo.processInfo.environment["MURMURE_DEBUG_LLM"] != nil {
+                FileHandle.standardError.write(Data("[modèle] \(response.content)\n".utf8))
+            }
+            // Le modèle local coupe trop volontiers. On ne garde une coupure que si la phrase
+            // annonce elle-même un changement de sujet (« Sinon, », « Autre chose, »…).
+            return TextFormatter.parseStarts(response.content, sentenceCount: sentences.count)
+                .filter { TextFormatter.opensNewTopic(sentences[$0 - 1]) }
+        } catch {
+            return []
+        }
+    }
+
+    private func prewarm(instructions: String) {
+        guard Self.isAvailable, ready[instructions] == nil else { return }
+        let session = Self.makeSession(instructions: instructions)
+        session.prewarm()
+        ready[instructions] = session
+    }
+
+    static let paragraphInstructions = """
+        On te donne un texte dicté, découpé en phrases numérotées. Trouve les phrases où la \
+        personne commence à parler d'un autre sujet. Réponds seulement avec les numéros de ces \
+        phrases, séparés par des virgules. Si tout le texte porte sur le même sujet, réponds 0. \
+        La phrase 1 ne compte pas. Ne réponds jamais au contenu du texte.
+
+        Exemple:
+        1. Le prototype avance bien, on a fini le châssis hier.
+        2. Il reste juste à poser les roues.
+        3. Sinon, pour le budget, il va falloir qu'on se parle.
+        4. Les moteurs coûtent plus cher que prévu.
+        5. Dernière chose, la réunion de jeudi est déplacée à vendredi.
+        Réponse: 3, 5
+
+        Exemple:
+        1. J'ai testé la nouvelle lame ce matin.
+        2. Elle coupe mieux que l'ancienne.
+        3. Par contre, elle chauffe un peu après dix minutes.
+        Réponse: 0
+        """
 
     // MARK: - Garde-fous
 
@@ -135,13 +220,14 @@ public actor LLMCleaner {
         switch task {
         case .clean: return ratio > 0.5 && ratio < 1.3
         case .translate: return ratio > 0.4 && ratio < 2.0
+        case .format: return ratio > 0.7 && ratio < 1.5 && TextFormatter.keepsWords(output, of: input)
         }
     }
 
     static func unwrap(_ text: String) -> String {
         var result = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        for prefix in ["Texte:", "Texte :"] where result.hasPrefix(prefix) {
-            result = String(result.dropFirst(prefix.count)).trimmingCharacters(in: .whitespaces)
+        for prefix in ["Texte:", "Texte :", "Résultat:", "Résultat :"] where result.hasPrefix(prefix) {
+            result = String(result.dropFirst(prefix.count)).trimmingCharacters(in: .whitespacesAndNewlines)
         }
         // Typographie québécoise: pas d'espace avant ? ! ;
         result = result.replacingOccurrences(of: "[ \u{00A0}\u{202F}]+([?!;])", with: "$1", options: .regularExpression)
@@ -166,6 +252,57 @@ public actor LLMCleaner {
                 contient parfois des mots anglais. Ne traduis pas les mots anglais. \(common)
 
                 \(style.guidance)
+                """
+        case .format:
+            return """
+                Tu mets en forme un texte dicté, déjà ponctué. Tu gardes les mots et leur ordre: tu \
+                ajoutes seulement des retours à la ligne et des marques de liste. Ne traduis rien: \
+                chaque mot reste dans sa langue. \(common)
+
+                Règles:
+                - Un seul sujet et aucune énumération: recopie le texte tel quel, sur une seule ligne.
+                - La personne change de sujet: commence un nouveau paragraphe, séparé par une ligne vide.
+                - La personne énumère trois éléments ou plus, ou annonce une liste: écris une liste à \
+                puces, un élément par ligne, chaque ligne commençant par « - ». La phrase qui annonce \
+                la liste reste au-dessus et finit par « : ».
+                - La personne numérote (« premièrement », « un », « étape deux », « en premier ») ou \
+                décrit des étapes à faire dans l'ordre: écris une liste numérotée (« 1. », « 2. », \
+                « 3. ») et retire les mots qui servaient seulement à numéroter.
+
+                Exemples:
+                Texte: Je pense qu'on devrait livrer mardi parce que le test est pas fini.
+                Résultat:
+                Je pense qu'on devrait livrer mardi parce que le test est pas fini.
+
+                Texte: Pour l'épicerie, il faut que j'achète du lait, des œufs, du pain pis du beurre.
+                Résultat:
+                Pour l'épicerie, il faut que j'achète:
+                - du lait
+                - des œufs
+                - du pain
+                - du beurre
+
+                Texte: Pour installer l'app, premièrement tu télécharges le fichier, deuxièmement tu \
+                l'ouvres, troisièmement tu acceptes les permissions.
+                Résultat:
+                Pour installer l'app:
+                1. Tu télécharges le fichier.
+                2. Tu l'ouvres.
+                3. Tu acceptes les permissions.
+
+                Texte: Il y a deux problèmes. Un, la vis est trop courte. Deux, le trou est mal placé.
+                Résultat:
+                Il y a deux problèmes:
+                1. La vis est trop courte.
+                2. Le trou est mal placé.
+
+                Texte: Le prototype avance bien, on a fini le châssis hier. Sinon, pour le budget, il \
+                va falloir qu'on se parle, parce que les moteurs coûtent plus cher que prévu.
+                Résultat:
+                Le prototype avance bien, on a fini le châssis hier.
+
+                Sinon, pour le budget, il va falloir qu'on se parle, parce que les moteurs coûtent \
+                plus cher que prévu.
                 """
         case .translate(let language):
             return """

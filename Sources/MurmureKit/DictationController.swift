@@ -56,11 +56,15 @@ public final class DictationController {
     public var transcriber: (any Transcriber)?
     /// Nettoyage du texte brut (règles, puis LLM). Nil = texte brut.
     public var cleanup: (@Sendable (String) async -> String)?
+    /// Mise en paragraphes et en listes du texte complet, une fois les segments recollés.
+    public var format: (@Sendable (String) async -> String)?
     /// Collage dans l'app active. Rend faux si le collage a été refusé (champ sécurisé).
     public var insert: @MainActor (String) -> Bool = { TextInserter.paste($0) == .pasted }
     public var onStart: (@MainActor () -> Void)?
     public var onEnd: (@MainActor () -> Void)?
     public var onResult: (@MainActor (DictationResult) -> Void)?
+    /// Dictée sans résultat: la raison, et la durée d'audio captée.
+    public var onFailure: (@MainActor (String, [Float]) -> Void)?
 
     /// Une pression plus courte que ça est un « tap », pas une dictée.
     public var tapThreshold: TimeInterval = 0.3
@@ -147,6 +151,7 @@ public final class DictationController {
         tapTimeout = Task { [weak self, doubleTapWindow] in
             try? await Task.sleep(for: .seconds(doubleTapWindow))
             guard !Task.isCancelled, let self, self.awaitingSecondTap else { return }
+            self.onFailure?("tape courte sans deuxième tape", [])
             self.cancel()
         }
     }
@@ -233,6 +238,7 @@ public final class DictationController {
         level = 0
         let audioSeconds = Double(samples.count) / AudioConstants.sampleRate
         guard audioSeconds >= 0.25 else {
+            onFailure?("audio trop court", samples)
             phase = .idle
             return
         }
@@ -252,8 +258,17 @@ public final class DictationController {
                 for task in pending { parts.append(try await task.value) }
                 guard !Task.isCancelled, let self else { return }
                 let raw = parts.map(\.raw).filter { !$0.isEmpty }.joined(separator: " ")
-                let text = parts.map(\.text).filter { !$0.isEmpty }.joined(separator: " ")
+                var text = parts.map(\.text).filter { !$0.isEmpty }.joined(separator: " ")
+                var formatSeconds = 0.0
+                if let format = self.format, !text.isEmpty {
+                    let clock = ContinuousClock()
+                    let start = clock.now
+                    text = await format(text)
+                    formatSeconds = (clock.now - start).seconds
+                    guard !Task.isCancelled else { return }
+                }
                 guard !text.isEmpty else {
+                    self.onFailure?("transcription vide", samples)
                     self.fail("Rien entendu")
                     return
                 }
@@ -262,7 +277,7 @@ public final class DictationController {
                 let metrics = DictationMetrics(
                     audioSeconds: audioSeconds,
                     transcribeSeconds: last.transcribeSeconds,
-                    cleanupSeconds: last.cleanupSeconds,
+                    cleanupSeconds: last.cleanupSeconds + formatSeconds,
                     totalSeconds: self.now().timeIntervalSince(releasedAt))
                 self.lastMetrics = metrics
                 self.onResult?(DictationResult(
@@ -275,6 +290,7 @@ public final class DictationController {
                 }
             } catch {
                 guard !Task.isCancelled else { return }
+                self?.onFailure?("erreur: \(error.localizedDescription)", samples)
                 self?.fail("Transcription échouée")
             }
         }

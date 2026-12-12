@@ -14,5 +14,5 @@ import Testing
 }
 
 @Test func apostrophesAreKept() {
-    #expect(WordErrorRate.normalize("L’outil d'ORCA") == ["l'outil", "d'orca"])
+    #expect(WordErrorRate.normalize("L’outil d'IKEA") == ["l'outil", "d'ikea"])
 }

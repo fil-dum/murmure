@@ -5,3 +5,5 @@ build/
 DerivedData/
 .DS_Store
 bench/audio/
+# Essais d'animation mis de côté, gardés en local.
+design/essais-ruban-siri/

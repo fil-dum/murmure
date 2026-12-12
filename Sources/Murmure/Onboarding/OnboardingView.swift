@@ -164,7 +164,7 @@ struct OnboardingView: View {
         VStack(alignment: .leading, spacing: 16) {
             Text("Essaie")
                 .font(.title.bold())
-            Text("Clique dans la zone, tiens **\(state.trigger.title)**, dis une phrase, puis relâche.")
+            Text("Clique dans la zone, tiens **\(state.triggers.map(\.title).joined(separator: " ou "))**, dis une phrase, puis relâche.")
                 .foregroundStyle(.secondary)
             TextEditor(text: $trial)
                 .font(.title3)

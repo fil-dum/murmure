@@ -7,6 +7,8 @@ import os
 enum SettingsKey {
     static let showMenuBarIcon = "showMenuBarIcon"
     static let triggerKey = "triggerKey"
+    static let triggerKeyCodes = "triggerKeyCodes"
+    static let translateKeyCode = "translateKeyCode"
     static let translateKey = "translateKey"
     static let translateLanguage = "translateLanguage"
     static let engine = "engine"
@@ -16,11 +18,13 @@ enum SettingsKey {
     static let pauseMedia = "pauseMedia"
     static let sounds = "sounds"
     static let microphoneUID = "microphoneUID"
+    static let avoidBluetoothMic = "avoidBluetoothMic"
     static let historyRetention = "historyRetention"
     static let pasteLastCombo = "pasteLastCombo"
     static let paletteCombo = "paletteCombo"
     static let notchScale = "notchScale"
     static let notchWaveform = "notchWaveform"
+    static let structureText = "structureText"
     static let showWithoutNotch = "showWithoutNotch"
     static let onboardingDone = "onboardingDone"
 }
@@ -80,6 +84,8 @@ final class AppState {
         defaults.register(defaults: [
             SettingsKey.showMenuBarIcon: true,
             SettingsKey.cleanupEnabled: true,
+            SettingsKey.structureText: true,
+            SettingsKey.avoidBluetoothMic: true,
             SettingsKey.sounds: false,
             SettingsKey.pauseMedia: false,
             SettingsKey.notchWaveform: true,
@@ -90,8 +96,8 @@ final class AppState {
     }
 
     func start() {
-        recorder.deviceUID = defaults.string(forKey: SettingsKey.microphoneUID)
-        hotkey.trigger = trigger
+        applyMicrophone()
+        hotkey.triggers = triggers
         hotkey.secondaryTrigger = translateTrigger
         hotkey.onEvent = { [weak self] event in
             MainActor.assumeIsolated { self?.keyEvent(event, translate: false) }
@@ -107,11 +113,19 @@ final class AppState {
         dictation.onStart = { [weak self] in self?.dictationStarted() }
         dictation.onEnd = { [weak self] in self?.dictationEnded() }
         dictation.onResult = { [weak self] result in self?.record(result) }
+        dictation.onFailure = { reason, samples in
+            let seconds = Double(samples.count) / AudioConstants.sampleRate
+            log.info("Dictée sans résultat: \(reason, privacy: .public), \(seconds, format: .fixed(precision: 2)) s d'audio")
+            if UserDefaults.standard.bool(forKey: SettingsKey.keepAudio), !samples.isEmpty {
+                BenchRecorder.save(samples, prefix: "echec-")
+            }
+        }
 
         notch = NotchWindowController(state: self)
         palette = PaletteWindowController(state: self)
         startHotkeyWhenAllowed()
         loadEngine()
+        if permissions.microphone == .granted { recorder.prepare() }
 
         if !defaults.bool(forKey: SettingsKey.onboardingDone) || !permissions.allGranted {
             showOnboarding()
@@ -143,12 +157,25 @@ final class AppState {
             if case .clean = task, ruled.split(separator: " ").count < 4 { return ruled }
             return await cleaner.run(task, on: ruled)
         }
+        // Paragraphes et listes: sur le texte complet, seulement quand l'IA nettoie déjà
+        // (pas en ton Brut: un retour à la ligne collé dans un terminal lance la commande).
+        if structureText, case .clean = task {
+            Task { await cleaner.prewarmStructure() }
+            dictation.format = { text in await cleaner.structure(text) }
+        } else {
+            dictation.format = nil
+        }
         if pauseMedia { media.pauseIfPlaying() }
+        log.info("Micro utilisé: \(self.activeMicrophoneName, privacy: .public)")
         if sounds { NSSound(named: "Tink")?.play() }
     }
 
     private func dictationEnded() {
+        let latency = recorder.startLatency.map { Int($0 * 1000) } ?? -1
+        log.info("Micro: premier son capté \(latency) ms après la touche")
         media.resumeIfPaused()
+        applyMicrophone()
+        recorder.prepare()
     }
 
     /// Tâche du modèle de langage pour cette dictée; nil = règles seulement.
@@ -180,7 +207,7 @@ final class AppState {
         if diagnostics.count > 50 { diagnostics.removeLast() }
 
         if defaults.bool(forKey: SettingsKey.keepAudio) {
-            BenchRecorder.save(result)
+            BenchRecorder.save(result.samples)
         }
     }
 
@@ -254,11 +281,26 @@ final class AppState {
         settingsRevision += 1
     }
 
-    var trigger: TriggerKey {
-        get { value { defaults.string(forKey: SettingsKey.triggerKey).flatMap(TriggerKey.init) ?? .fn } }
+    /// Anciens réglages (une seule touche, par son nom) vers les codes de touche.
+    private static let legacyKeys: [String: TriggerKey] = [
+        "fn": .fn, "rightOption": .rightOption, "rightCommand": .rightCommand, "rightControl": .rightControl,
+    ]
+
+    /// Touches de dictée: n'importe laquelle démarre l'écoute. Jamais vide.
+    var triggers: [TriggerKey] {
+        get {
+            value {
+                if let codes = defaults.array(forKey: SettingsKey.triggerKeyCodes) as? [Int], !codes.isEmpty {
+                    return codes.map { TriggerKey(keyCode: UInt16($0)) }
+                }
+                let legacy = defaults.string(forKey: SettingsKey.triggerKey).flatMap { Self.legacyKeys[$0] }
+                return [legacy ?? .fn]
+            }
+        }
         set {
-            defaults.set(newValue.rawValue, forKey: SettingsKey.triggerKey)
-            hotkey.trigger = newValue
+            guard !newValue.isEmpty else { return }
+            defaults.set(newValue.map { Int($0.keyCode) }, forKey: SettingsKey.triggerKeyCodes)
+            hotkey.triggers = newValue
             changed()
         }
     }
@@ -267,15 +309,23 @@ final class AppState {
     var translateTrigger: TriggerKey? {
         get {
             value {
+                if let code = defaults.object(forKey: SettingsKey.translateKeyCode) as? Int {
+                    return code < 0 ? nil : TriggerKey(keyCode: UInt16(code))
+                }
                 guard let raw = defaults.string(forKey: SettingsKey.translateKey) else { return .rightOption }
-                return TriggerKey(rawValue: raw)
+                return Self.legacyKeys[raw]
             }
         }
         set {
-            defaults.set(newValue?.rawValue ?? "off", forKey: SettingsKey.translateKey)
+            defaults.set(newValue.map { Int($0.keyCode) } ?? -1, forKey: SettingsKey.translateKeyCode)
             hotkey.secondaryTrigger = newValue
             changed()
         }
+    }
+
+    /// Vrai pendant que les réglages enregistrent une touche: la dictée ne doit pas partir.
+    var isRecordingKey = false {
+        didSet { hotkey.isSuspended = isRecordingKey }
     }
 
     var translateLanguage: String {
@@ -287,7 +337,7 @@ final class AppState {
     }
 
     var engine: EngineID {
-        get { value { defaults.string(forKey: SettingsKey.engine).flatMap(EngineID.init) ?? .parakeetV3 } }
+        get { value { defaults.string(forKey: SettingsKey.engine).flatMap(EngineID.init) ?? .parakeetUltra } }
         set {
             defaults.set(newValue.rawValue, forKey: SettingsKey.engine)
             changed()
@@ -299,6 +349,14 @@ final class AppState {
         get { value { defaults.bool(forKey: SettingsKey.cleanupEnabled) } }
         set {
             defaults.set(newValue, forKey: SettingsKey.cleanupEnabled)
+            changed()
+        }
+    }
+
+    var structureText: Bool {
+        get { value { defaults.bool(forKey: SettingsKey.structureText) } }
+        set {
+            defaults.set(newValue, forKey: SettingsKey.structureText)
             changed()
         }
     }
@@ -332,9 +390,34 @@ final class AppState {
         get { value { defaults.string(forKey: SettingsKey.microphoneUID) } }
         set {
             defaults.set(newValue, forKey: SettingsKey.microphoneUID)
-            recorder.deviceUID = newValue
             changed()
+            applyMicrophone()
+            recorder.prepare()
         }
+    }
+
+    /// En mode automatique, préférer le micro intégré quand l'entrée du système est Bluetooth.
+    var avoidBluetoothMic: Bool {
+        get { value { defaults.bool(forKey: SettingsKey.avoidBluetoothMic) } }
+        set {
+            defaults.set(newValue, forKey: SettingsKey.avoidBluetoothMic)
+            changed()
+            applyMicrophone()
+            recorder.prepare()
+        }
+    }
+
+    /// Le micro choisi dans les réglages, sinon le choix automatique.
+    private func applyMicrophone() {
+        recorder.deviceUID = defaults.string(forKey: SettingsKey.microphoneUID)
+            ?? AudioDevices.preferredInputUID(avoidingBluetooth: defaults.bool(forKey: SettingsKey.avoidBluetoothMic))
+    }
+
+    /// Nom du micro qui servira à la prochaine dictée.
+    var activeMicrophoneName: String {
+        _ = settingsRevision
+        if let uid = recorder.deviceUID, let device = AudioDevices.device(uid: uid) { return device.name }
+        return AudioDevices.defaultInput()?.name ?? "Entrée du système"
     }
 
     var isPaused: Bool {
@@ -448,11 +531,11 @@ enum BenchRecorder {
         AppFolder.url.appendingPathComponent("bench", isDirectory: true)
     }
 
-    static func save(_ result: DictationResult) {
+    static func save(_ samples: [Float], prefix: String = "") {
         do {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             let stamp = ISO8601DateFormatter().string(from: Date()).replacingOccurrences(of: ":", with: "-")
-            try AudioFileLoader.write(result.samples, to: folder.appendingPathComponent("\(stamp).wav"))
+            try AudioFileLoader.write(samples, to: folder.appendingPathComponent("\(prefix)\(stamp).wav"))
         } catch {
             log.error("Sauvegarde audio impossible: \(error.localizedDescription, privacy: .public)")
         }

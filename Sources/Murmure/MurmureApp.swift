@@ -7,9 +7,12 @@ struct MurmureApp: App {
     @AppStorage(SettingsKey.showMenuBarIcon) private var showMenuBarIcon = true
 
     var body: some Scene {
-        MenuBarExtra("Murmure", systemImage: "waveform", isInserted: $showMenuBarIcon) {
+        MenuBarExtra(isInserted: $showMenuBarIcon) {
             MenuContent()
                 .environment(AppState.shared)
+        } label: {
+            Image(nsImage: MurmureMark.menuBarImage)
+                .accessibilityLabel("Murmure")
         }
 
         Settings {
@@ -23,6 +26,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Aucune icône dans le Dock ni dans Cmd+Tab, même lancé hors du bundle.
         NSApp.setActivationPolicy(.accessory)
+        let arguments = CommandLine.arguments
+        if let index = arguments.firstIndex(of: "--snapshot"), index + 1 < arguments.count {
+            NotchSnapshot.write(to: URL(fileURLWithPath: arguments[index + 1]))
+            exit(0)
+        }
         AppState.shared.start()
         if CommandLine.arguments.contains("--demo-notch") {
             runNotchDemo()
@@ -42,13 +50,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     try? await Task.sleep(for: .milliseconds(50))
                 }
                 dictation.preview(.processing)
-                try? await Task.sleep(for: .seconds(1.5))
+                try? await Task.sleep(for: .seconds(1.6))
                 dictation.preview(.done("Texte collé"))
-                try? await Task.sleep(for: .seconds(1.2))
+                try? await Task.sleep(for: .seconds(1.3))
+                dictation.preview(.idle)
+                try? await Task.sleep(for: .seconds(1.0))
+                for step in 0..<30 {
+                    dictation.preview(.listening(handsFree: false), level: Float(0.2 + 0.3 * abs(sin(Double(step) / 5))))
+                    try? await Task.sleep(for: .milliseconds(50))
+                }
                 dictation.preview(.failed("Rien entendu"))
                 try? await Task.sleep(for: .seconds(1.5))
             }
         }
+    }
+
+    /// Rouvrir l'app (Finder, Spotlight, `open`) alors qu'elle tourne: comme elle n'a pas de
+    /// Dock, on montre l'assistant tant que la mise en route n'est pas finie, sinon la palette.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        let state = AppState.shared
+        if !state.permissions.allGranted || !UserDefaults.standard.bool(forKey: SettingsKey.onboardingDone) {
+            state.showOnboarding()
+        } else {
+            state.palette?.show()
+        }
+        return false
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {

@@ -111,21 +111,51 @@ struct ShortcutSettings: View {
         @Bindable var state = state
         Form {
             Section {
-                Picker("Touche de dictée", selection: $state.trigger) {
-                    ForEach(TriggerKey.allCases) { key in
-                        Text(key.title).tag(key)
+                ForEach(state.triggers) { key in
+                    HStack {
+                        Text(key.title)
+                        Spacer()
+                        Button {
+                            state.triggers.removeAll { $0 == key }
+                        } label: {
+                            Image(systemName: "minus.circle.fill")
+                        }
+                        .buttonStyle(.borderless)
+                        .disabled(state.triggers.count == 1)
+                        .help(state.triggers.count == 1 ? "Il faut au moins une touche" : "Retirer cette touche")
                     }
                 }
+                TriggerKeyRecorder(idleTitle: "Ajouter une touche…") { key in
+                    if state.triggers.contains(key) { return "\(key.title) est déjà dans la liste." }
+                    if state.translateTrigger == key { return "\(key.title) sert déjà à la dictée traduite." }
+                    state.triggers.append(key)
+                    return nil
+                }
+                if state.triggers.contains(.fn) || state.translateTrigger == .fn {
+                    GlobeKeyWarning()
+                }
             } header: {
-                Text("Dictée")
+                Text("Touches de dictée")
             } footer: {
-                Text("Tenir la touche pour parler, relâcher pour coller. Deux tapes rapides: mode mains libres, une tape pour terminer. Échap annule.")
+                Text("Tenir une de ces touches pour parler, relâcher pour coller. Deux tapes rapides: mode mains libres, une tape pour terminer. Échap annule. Ajoute une touche par clavier si ton clavier externe n'a pas la même: clique « Ajouter une touche », puis appuie dessus.")
             }
             Section {
-                Picker("Touche de dictée traduite", selection: $state.translateTrigger) {
-                    Text("Désactivée").tag(TriggerKey?.none)
-                    ForEach(TriggerKey.allCases.filter { $0 != state.trigger }) { key in
-                        Text(key.title).tag(TriggerKey?.some(key))
+                LabeledContent("Touche de dictée traduite") {
+                    HStack(spacing: 6) {
+                        TriggerKeyRecorder(idleTitle: state.translateTrigger?.title ?? "Désactivée") { key in
+                            if state.triggers.contains(key) { return "\(key.title) sert déjà à la dictée." }
+                            state.translateTrigger = key
+                            return nil
+                        }
+                        if state.translateTrigger != nil {
+                            Button {
+                                state.translateTrigger = nil
+                            } label: {
+                                Image(systemName: "xmark.circle.fill")
+                            }
+                            .buttonStyle(.borderless)
+                            .help("Désactiver la dictée traduite")
+                        }
                     }
                 }
                 Picker("Traduire vers", selection: $state.translateLanguage) {
@@ -163,13 +193,16 @@ struct MicrophoneSettings: View {
         Form {
             Section {
                 Picker("Entrée", selection: $state.microphoneUID) {
-                    Text("Entrée par défaut du système").tag(String?.none)
+                    Text("Automatique").tag(String?.none)
                     ForEach(devices) { device in
                         Text(device.name).tag(String?.some(device.uid))
                     }
                 }
+                Toggle("Éviter les micros Bluetooth", isOn: $state.avoidBluetoothMic)
+                    .disabled(state.microphoneUID != nil)
+                LabeledContent("Micro utilisé", value: state.activeMicrophoneName)
             } footer: {
-                Text("Si le micro choisi est débranché, Murmure prend l'entrée par défaut du système.")
+                Text("Automatique suit l'entrée du système. Un micro Bluetooth (AirPods) met jusqu'à une seconde à s'allumer et le début de la dictée est perdu: avec l'option activée, Murmure prend alors le micro intégré du Mac. Le son continue de jouer dans les écouteurs.")
             }
             Section("Test") {
                 LabeledContent("Niveau") {
@@ -333,6 +366,12 @@ struct CleanupSettings: View {
                 } else {
                     Text("Le nettoyage ajoute la ponctuation, retire les hésitations et applique tes corrections (« non, je veux dire… »). Il utilise le modèle d'Apple Intelligence, sur ce Mac. Les dictées de moins de quatre mots ne passent pas par l'IA.")
                 }
+            }
+            Section {
+                Toggle("Mettre en paragraphes et en listes", isOn: $state.structureText)
+                    .disabled(!state.cleanupEnabled)
+            } footer: {
+                Text("Quand tu énumères des éléments, le texte devient une liste à puces. Quand tu numérotes (« premièrement », « un, deux ») ou décris des étapes, une liste numérotée. Quand tu annonces un autre sujet (« sinon », « autre chose », « en passant »), un nouveau paragraphe. Ces dictées-là prennent environ une seconde de plus. Ne s'applique pas au ton Brut.")
             }
             Section {
                 ForEach($modes.modes) { $mode in
@@ -534,22 +573,26 @@ struct PermissionRow: View {
     let action: () -> Void
 
     var body: some View {
-        LabeledContent {
-            if status == .granted {
-                Label("Accordée", systemImage: "checkmark.circle.fill")
-                    .foregroundStyle(.green)
-            } else {
-                Button(status == .notDetermined ? "Autoriser" : "Ouvrir Réglages Système", action: action)
+        HStack(spacing: 12) {
+            Image(systemName: kind.symbol)
+                .frame(width: 22)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(kind.title)
+                Text(kind.reason)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-        } label: {
-            Label {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(kind.title)
-                    Text(kind.reason).font(.caption).foregroundStyle(.secondary)
+            Spacer(minLength: 8)
+            Group {
+                if status == .granted {
+                    Label("Accordée", systemImage: "checkmark.circle.fill")
+                        .foregroundStyle(.green)
+                } else {
+                    Button(status == .notDetermined ? "Autoriser" : "Ouvrir", action: action)
                 }
-            } icon: {
-                Image(systemName: kind.symbol)
             }
+            .fixedSize()
         }
     }
 }

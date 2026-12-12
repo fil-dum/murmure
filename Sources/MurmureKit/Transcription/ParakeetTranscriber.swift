@@ -26,7 +26,7 @@ public actor ParakeetTranscriber: Transcriber {
     public func transcribe(_ samples: [Float]) async throws -> String {
         guard let manager else { throw TranscriptionError.notPrepared }
         // Le modèle veut au moins une seconde d'audio.
-        var input = samples
+        var input = AudioConditioner.condition(samples)
         let minimum = Int(AudioConstants.sampleRate)
         if input.count < minimum {
             input.append(contentsOf: [Float](repeating: 0, count: minimum - input.count))

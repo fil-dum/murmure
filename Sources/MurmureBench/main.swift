@@ -36,13 +36,19 @@ func median(_ values: [Double]) -> Double {
 
 var arguments = Array(CommandLine.arguments.dropFirst())
 
-// murmure-bench cleanup [style] "texte brut" ["autre texte"…]: mesure le nettoyage par IA.
+// murmure-bench cleanup [style|translate|structure] "texte brut" ["autre texte"…]: mesure le
+// nettoyage par IA, la traduction ou la mise en paragraphes et en listes.
 if arguments.first == "cleanup" {
     arguments.removeFirst()
     var task = LLMCleaner.Task.clean(.standard)
+    // « structure »: mise en paragraphes et en listes d'un texte déjà nettoyé.
+    var structures = false
     if let first = arguments.first {
         if first == "translate" {
             task = .translate(to: "anglais")
+            arguments.removeFirst()
+        } else if first == "structure" {
+            structures = true
             arguments.removeFirst()
         } else if let style = CleanupStyle(rawValue: first) {
             task = .clean(style)
@@ -56,13 +62,17 @@ if arguments.first == "cleanup" {
     let rules = RuleCleaner()
     let clock = ContinuousClock()
     var start = clock.now
-    await cleaner.prewarm(task)
-    _ = await cleaner.run(task, on: "Bonjour, ceci est un test.")
+    if structures {
+        await cleaner.prewarmStructure()
+    } else {
+        await cleaner.prewarm(task)
+        _ = await cleaner.run(task, on: "Bonjour, ceci est un test.")
+    }
     print(String(format: "Réchauffement: %.0f ms", (clock.now - start).seconds * 1000))
     for text in arguments {
         let ruled = rules.clean(text)
         start = clock.now
-        let output = await cleaner.run(task, on: ruled)
+        let output = structures ? await cleaner.structure(ruled) : await cleaner.run(task, on: ruled)
         let elapsed = (clock.now - start).seconds
         let words = text.split(separator: " ").count
         print(String(format: "\n%d mots en %.0f ms%@", words, elapsed * 1000, output == ruled ? " (inchangé ou rejeté)" : ""))

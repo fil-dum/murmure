@@ -25,10 +25,10 @@ import Testing
 @Test func appliesDictionaryOnWholeWords() {
     let cleaner = RuleCleaner(dictionary: [
         DictionaryEntry(heard: "on shape", written: "Onshape"),
-        DictionaryEntry(heard: "orca", written: "ORCA"),
+        DictionaryEntry(heard: "nasa", written: "NASA"),
     ])
-    #expect(cleaner.clean("le modèle on shape du projet orca") == "Le modèle Onshape du projet ORCA")
-    #expect(cleaner.clean("une orcade") == "Une orcade")
+    #expect(cleaner.clean("le modèle on shape du projet nasa") == "Le modèle Onshape du projet NASA")
+    #expect(cleaner.clean("une nasale") == "Une nasale")
 }
 
 @Test func plausibilityGuardRejectsAnswers() {
