@@ -223,14 +223,14 @@ public actor LLMCleaner {
         guard !output.isEmpty else { return false }
         let ratio = Double(output.count) / Double(max(input.count, 1))
         switch task {
-        case .clean where SelfCorrection.hasCue(input):
-            // La personne se reprend: le texte peut fondre de moitié et plus. Il ne doit
-            // alors contenir presque que des mots dictés, pour que le modèle n'ait pas
-            // répondu au contenu.
-            guard ratio > 0.2 && ratio < 1.3, let shares = TextFormatter.wordShares(output, of: input)
-            else { return false }
-            return shares.invented <= 0.15
-        case .clean: return ratio > 0.5 && ratio < 1.3
+        case .clean(let style):
+            // La personne se reprend: le texte peut fondre de moitié et plus.
+            let range = SelfCorrection.hasCue(input) ? 0.2..<1.3 : 0.5..<1.3
+            guard range.contains(ratio) else { return false }
+            // Un nettoyage reprend les mots dictés. Une réponse du modèle (« Je suis un modèle
+            // de langage… »), un exemple des consignes recopié ou une phrase passée du « tu »
+            // au « je » a la bonne longueur mais des mots que la personne n'a pas dits.
+            return TextFormatter.keepsDictatedWords(output, of: input, tolerance: style == .formal ? 0.3 : 0.15)
         case .translate: return ratio > 0.4 && ratio < 2.0
         case .format: return ratio > 0.7 && ratio < 1.5 && TextFormatter.keepsWords(output, of: input)
         }

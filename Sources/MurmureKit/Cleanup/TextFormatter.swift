@@ -150,6 +150,14 @@ public enum TextFormatter {
 
     /// Part des mots du résultat absents de l'original (inventés) et part des mots de
     /// l'original absents du résultat (retirés). `nil` si l'un des deux est vide.
+    /// Presque tous les mots du résultat viennent de la dictée: au plus `tolerance` de mots
+    /// nouveaux (accord, orthographe), et toujours au moins un, pour les textes courts.
+    static func keepsDictatedWords(_ output: String, of input: String, tolerance: Double) -> Bool {
+        guard let shares = wordShares(output, of: input) else { return false }
+        let invented = (shares.invented * Double(words(output).count)).rounded()
+        return invented <= 1 || shares.invented <= tolerance
+    }
+
     static func wordShares(_ output: String, of input: String) -> (invented: Double, dropped: Double)? {
         let source = words(input)
         let result = words(output)
