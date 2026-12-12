@@ -24,14 +24,28 @@ public enum EngineID: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    public func make() -> any Transcriber {
+    /// Parakeet reconnaît la langue tout seul, phrase par phrase. Whisper la détecte à chaque
+    /// dictée quand la sortie est automatique, sinon il écoute dans la langue de sortie.
+    /// Apple n'écoute qu'une langue: le français, ou l'anglais si la sortie est en anglais.
+    public func make(output: OutputLanguage = .auto) -> any Transcriber {
         switch self {
         case .parakeetV3: ParakeetTranscriber(version: .v3)
         case .parakeetUltra: ParakeetTranscriber(version: .ultra)
-        case .whisperTurbo: WhisperTranscriber()
-        case .apple: AppleTranscriber()
+        case .whisperTurbo: WhisperTranscriber(language: output.fixed?.whisperCode)
+        case .apple: AppleTranscriber(locale: (output.fixed ?? .french).locale)
         }
     }
+
+    /// Vrai si le moteur doit être rechargé quand la langue de sortie change.
+    public var dependsOnOutputLanguage: Bool {
+        switch self {
+        case .parakeetV3, .parakeetUltra: false
+        case .whisperTurbo, .apple: true
+        }
+    }
+
+    /// Faux si le moteur n'écoute qu'une langue à la fois.
+    public var followsSpokenLanguage: Bool { self != .apple }
 }
 
 public enum TranscriptionError: LocalizedError {

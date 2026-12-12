@@ -265,6 +265,30 @@ struct TranscriptionSettings: View {
     @Environment(AppState.self) private var state
     @State private var models: [ModelFolder] = []
 
+    /// Ce que fait la langue de sortie choisie, et ses limites avec le moteur choisi.
+    private var outputLanguageNote: String {
+        var note = switch state.outputLanguage {
+        case .auto:
+            tr("Le texte sort dans la langue que tu parles, phrase par phrase.",
+               "Text comes out in the language you speak, sentence by sentence.")
+        case .french:
+            tr("Toujours en français: une phrase dite en anglais est traduite sur ce Mac.",
+               "Always in French: a sentence spoken in English is translated on this Mac.")
+        case .english:
+            tr("Toujours en anglais: une phrase dite en français est traduite sur ce Mac.",
+               "Always in English: a sentence spoken in French is translated on this Mac.")
+        }
+        if state.outputLanguage.fixed != nil, let reason = LLMCleaner.unavailableReason {
+            note += " " + tr("La traduction passe par Apple Intelligence. \(reason)",
+                             "Translation relies on Apple Intelligence. \(reason)")
+        }
+        if !state.engine.followsSpokenLanguage {
+            note += " " + tr("Le moteur Apple n'écoute qu'une langue: le français, ou l'anglais si la sortie est en anglais.",
+                             "The Apple engine listens for one language only: French, or English when the output is English.")
+        }
+        return note
+    }
+
     var body: some View {
         @Bindable var state = state
         Form {
@@ -287,9 +311,17 @@ struct TranscriptionSettings: View {
                         Text(message).foregroundStyle(.red)
                     }
                 }
-                LabeledContent(tr("Langue", "Language"), value: tr("Français, avec mots anglais", "French, with English words"))
             } footer: {
                 Text(tr("Changer de moteur télécharge son modèle au besoin. Tout roule sur ce Mac.", "Switching engines downloads its model if needed. Everything runs on this Mac."))
+            }
+            Section {
+                Picker(tr("Langue de sortie", "Output language"), selection: $state.outputLanguage) {
+                    ForEach(OutputLanguage.allCases) { language in
+                        Text(language.title).tag(language)
+                    }
+                }
+            } footer: {
+                Text(outputLanguageNote)
             }
             Section(tr("Modèles téléchargés", "Downloaded Models")) {
                 if models.isEmpty {

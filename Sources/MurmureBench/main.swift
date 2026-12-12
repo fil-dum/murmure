@@ -36,7 +36,7 @@ func median(_ values: [Double]) -> Double {
 
 var arguments = Array(CommandLine.arguments.dropFirst())
 
-// murmure-bench cleanup [style|translate|structure] "texte brut" ["autre texte"…]: mesure le
+// murmure-bench cleanup [style|translate|structure] [--output auto|french|english] "texte brut" ["autre texte"…]: mesure le
 // nettoyage par IA, la traduction ou la mise en paragraphes et en listes.
 if arguments.first == "cleanup" {
     arguments.removeFirst()
@@ -55,6 +55,14 @@ if arguments.first == "cleanup" {
             arguments.removeFirst()
         }
     }
+    // --output auto|french|english: langue de sortie (défaut: auto).
+    var output = OutputLanguage.auto
+    if arguments.first == "--output" {
+        arguments.removeFirst()
+        guard let value = arguments.first.flatMap(OutputLanguage.init) else { fail("Langue de sortie: auto, french ou english") }
+        output = value
+        arguments.removeFirst()
+    }
     guard LLMCleaner.isAvailable else {
         fail("Modèle de langage indisponible: \(LLMCleaner.unavailableReason ?? "raison inconnue")")
     }
@@ -72,12 +80,19 @@ if arguments.first == "cleanup" {
     for text in arguments {
         let ruled = rules.clean(text)
         start = clock.now
-        let output = structures ? await cleaner.structure(ruled) : await cleaner.run(task, on: ruled)
+        let cleaned: String
+        if structures {
+            cleaned = await cleaner.structure(ruled)
+        } else if case .clean(let style) = task {
+            cleaned = await DictationCleanup(rules: rules, cleaner: cleaner, style: style, output: output)(text)
+        } else {
+            cleaned = await cleaner.run(task, on: ruled)
+        }
         let elapsed = (clock.now - start).seconds
         let words = text.split(separator: " ").count
-        print(String(format: "\n%d mots en %.0f ms%@", words, elapsed * 1000, output == ruled ? " (inchangé ou rejeté)" : ""))
+        print(String(format: "\n%d mots en %.0f ms%@", words, elapsed * 1000, cleaned == ruled ? " (inchangé ou rejeté)" : ""))
         print("  brut:    \(text)")
-        print("  nettoyé: \(output)")
+        print("  nettoyé: \(cleaned)")
     }
     exit(0)
 }

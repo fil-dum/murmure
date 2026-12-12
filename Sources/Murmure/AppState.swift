@@ -11,6 +11,7 @@ enum SettingsKey {
     static let translateKeyCode = "translateKeyCode"
     static let translateKey = "translateKey"
     static let translateLanguage = "translateLanguage"
+    static let outputLanguage = "outputLanguage"
     static let engine = "engine"
     static let keepAudio = "keepAudioForBench"
     static let cleanupEnabled = "cleanupEnabled"
@@ -166,15 +167,25 @@ final class AppState {
         let rules = RuleCleaner(dictionary: dictionary.entries)
         let cleaner = cleaner
         let task = currentTask()
-        if let task {
-            Task { await cleaner.prewarm(task) }
+        let output = outputLanguage
+        // Langue imposée: une phrase dite dans l'autre langue sera traduite, quel que soit le ton.
+        let runTranslation = translating ? nil : output.fixed.map { LLMCleaner.Task.translate(to: $0.promptName, from: $0.other) }
+        Task {
+            if let task { await cleaner.prewarm(task, language: output.fixed) }
+            if let runTranslation { await cleaner.prewarm(runTranslation) }
         }
-        dictation.cleanup = { raw in
-            let ruled = rules.clean(raw)
-            guard let task else { return ruled }
-            // Une dictée de quelques mots n'a rien à nettoyer: on évite le délai du modèle.
-            if case .clean = task, ruled.split(separator: " ").count < 4 { return ruled }
-            return await cleaner.run(task, on: ruled)
+        if case .translate = task {
+            // Dictée traduite (touche à part): tout le texte, vers la langue choisie pour cette touche.
+            dictation.cleanup = { raw in
+                let ruled = rules.clean(raw)
+                guard let task else { return ruled }
+                return await cleaner.run(task, on: ruled)
+            }
+        } else {
+            var style: CleanupStyle?
+            if case .clean(let chosen) = task { style = chosen }
+            let cleanup = DictationCleanup(rules: rules, cleaner: cleaner, style: style, output: output)
+            dictation.cleanup = { raw in await cleanup(raw) }
         }
         // Paragraphes et listes: sur le texte complet, seulement quand l'IA nettoie déjà
         // (pas en ton Brut: un retour à la ligne collé dans un terminal lance la commande).
@@ -395,6 +406,16 @@ final class AppState {
         }
     }
 
+    /// Langue du texte collé: celle qu'on parle (automatique), ou toujours la même.
+    var outputLanguage: OutputLanguage {
+        get { value { defaults.string(forKey: SettingsKey.outputLanguage).flatMap(OutputLanguage.init) ?? .auto } }
+        set {
+            defaults.set(newValue.rawValue, forKey: SettingsKey.outputLanguage)
+            changed()
+            if engine.dependsOnOutputLanguage { loadEngine() }
+        }
+    }
+
     var engine: EngineID {
         get { value { defaults.string(forKey: SettingsKey.engine).flatMap(EngineID.init) ?? .parakeetUltra } }
         set {
@@ -549,7 +570,7 @@ final class AppState {
         dictation.transcriber = nil
         engineStatus = .loading
         let id = engine
-        let transcriber = id.make()
+        let transcriber = id.make(output: outputLanguage)
         engineLoad = Task { [weak self] in
             do {
                 try await transcriber.prepare()

@@ -10,6 +10,7 @@ Dictée vocale pour Mac, entièrement locale, qui vit dans le notch. Tu tiens un
 - **Plusieurs touches de dictée.** Une par clavier si tu veux: Fn, Option, Commande droite, Contrôle ou une touche de fonction.
 - **Nettoyage par IA locale.** Ponctuation, majuscules, hésitations retirées, corrections (« non, je veux dire… »). Le ton se règle par application.
 - **Paragraphes et listes.** Une énumération devient une liste à puces, des étapes numérotées deviennent une liste numérotée, un changement de sujet annoncé ouvre un paragraphe.
+- **Langue de sortie.** Automatique: le texte sort dans la langue que tu parles, phrase par phrase, en français ou en anglais. Ou toujours en français, ou toujours en anglais: une phrase dite dans l'autre langue est traduite.
 - **Dictée traduite.** Une deuxième touche colle la traduction de ce que tu dis.
 - **Fichier audio.** Glisse un enregistrement sur le notch pour le transcrire.
 - **Collage sûr.** Le texte va seulement dans l'app où la dictée a commencé. Si une autre app est passée devant, il reste au presse-papiers.
@@ -17,7 +18,7 @@ Dictée vocale pour Mac, entièrement locale, qui vit dans le notch. Tu tiens un
 - **Corriger partout.** Dans la palette, ⌘E sur une dictée ajoute au dictionnaire le mot mal compris et sa bonne graphie.
 - **Le reste.** Dictionnaire personnel, historique consultable, raccourci pour recoller la dernière dictée, pause de la musique pendant la dictée, statistiques. L'interface suit la langue du Mac (français ou anglais).
 
-Pensé pour le français québécois mêlé d'anglais.
+Pensé pour le français québécois mêlé d'anglais; fonctionne aussi pour dicter en anglais.
 
 ## Vie privée
 
@@ -79,7 +80,8 @@ scripts/test.sh
 ## Limites connues
 
 - Projet personnel, fourni tel quel.
-- Les listes dictées en anglais ne sont pas mises en forme.
+- La langue de sortie distingue le français et l'anglais seulement. Le moteur Apple n'écoute qu'une langue à la fois.
+- La traduction passe par le petit modèle local d'Apple: elle est correcte, pas soignée.
 - Un nouveau paragraphe ne s'ouvre que si le changement de sujet est annoncé (« sinon », « autre chose », « en passant »).
 
 ## Nom

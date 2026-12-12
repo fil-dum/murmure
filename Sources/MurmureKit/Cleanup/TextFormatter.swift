@@ -42,6 +42,12 @@ public enum TextFormatter {
             #"\b(les|des) (points|étapes|éléments|choses|affaires) suivant(e)?s\b"#,
             #"\bvoici (les|la liste|ce qu)"#,
             #"\b(deux|trois|quatre|cinq|six|\d+) (points|étapes|choses|affaires|éléments|raisons|options)\b"#,
+            // Les mêmes marques en anglais.
+            englishOrdinals,
+            #"\bthe (first|second|third|next|last) (step|thing|point|item)\b"#,
+            #"\bthe following (points|steps|items|things)\b"#,
+            #"\bhere (is|are) (the|a list|what)\b"#,
+            #"\b(two|three|four|five|six|\d+) (points|steps|things|items|reasons|options)\b"#,
             // Trois éléments ou plus, séparés par des virgules, le dernier amené par une conjonction.
             #"(?:[^,.!?:;]{2,45},\s+){2,}[^,.!?:;]{0,45}\b(pis|et|puis|ou|and|or)\b"#,
         ]
@@ -99,12 +105,18 @@ public enum TextFormatter {
         }
     }
 
+    /// « First, … Second, … » en début de phrase ou de proposition. Pas « the first time ».
+    private static let englishOrdinals =
+        #"(?:^|[.!?:;,]\s+)(?:and |then )?(first|second|third|fourth)(?: of all)?,?\s"#
+
     /// Vrai si la personne a numéroté elle-même (ordinaux, « un, … deux, … », étapes).
     public static func hasNumberCues(_ text: String) -> Bool {
         let patterns = [
             #"\b(premièrement|deuxièmement|troisièmement|firstly|secondly|thirdly)\b"#,
             #"\ben (premier|deuxième|troisième)\b"#,
             #"\b(première|deuxième|troisième) étape\b"#,
+            englishOrdinals,
+            #"\bthe (first|second|third) step\b"#,
         ]
         if patterns.contains(where: { text.range(of: $0, options: [.regularExpression, .caseInsensitive]) != nil }) {
             return true
@@ -144,9 +156,18 @@ public enum TextFormatter {
     /// texte d'origine, et presque tous ceux d'origine s'y retrouvent (seuls les mots qui
     /// numérotaient ou reliaient les éléments peuvent tomber).
     public static func keepsWords(_ output: String, of input: String) -> Bool {
-        guard let shares = wordShares(output, of: input) else { return false }
+        // Les ordinaux qui numérotaient (« premièrement », « first ») deviennent « 1. »: leur
+        // disparition n'est pas une perte de texte.
+        let source = words(input).filter { !numberingWords.contains($0) }
+        let result = words(output).filter { !numberingWords.contains($0) }
+        guard let shares = wordShares(result, of: source) else { return false }
         return shares.invented <= 0.08 && shares.dropped <= 0.25
     }
+
+    private static let numberingWords: Set<String> = [
+        "premièrement", "deuxièmement", "troisièmement", "quatrièmement",
+        "firstly", "secondly", "thirdly", "first", "second", "third", "fourth",
+    ]
 
     /// Part des mots du résultat absents de l'original (inventés) et part des mots de
     /// l'original absents du résultat (retirés). `nil` si l'un des deux est vide.
@@ -159,8 +180,10 @@ public enum TextFormatter {
     }
 
     static func wordShares(_ output: String, of input: String) -> (invented: Double, dropped: Double)? {
-        let source = words(input)
-        let result = words(output)
+        wordShares(words(output), of: words(input))
+    }
+
+    private static func wordShares(_ result: [String], of source: [String]) -> (invented: Double, dropped: Double)? {
         guard !source.isEmpty, !result.isEmpty else { return nil }
         var available: [String: Int] = [:]
         for word in source { available[word, default: 0] += 1 }
