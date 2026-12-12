@@ -12,6 +12,7 @@ enum SettingsKey {
     static let translateKey = "translateKey"
     static let translateLanguage = "translateLanguage"
     static let outputLanguage = "outputLanguage"
+    static let lastUpdateCheck = "lastUpdateCheck"
     static let engine = "engine"
     static let keepAudio = "keepAudioForBench"
     static let cleanupEnabled = "cleanupEnabled"
@@ -31,6 +32,16 @@ enum SettingsKey {
 }
 
 let log = Logger(subsystem: "com.dumelix.murmure", category: "app")
+
+/// Où en est la mise à jour de l'app.
+enum UpdateStatus: Equatable {
+    case idle
+    case checking
+    case upToDate
+    case available(AppRelease)
+    case installing(AppRelease)
+    case failed(String)
+}
 
 enum EngineStatus: Equatable {
     case loading
@@ -67,6 +78,7 @@ final class AppState {
 
     private(set) var hotkeyActive = false
     private(set) var engineStatus: EngineStatus = .loading
+    private(set) var updateStatus: UpdateStatus = .idle
     private(set) var diagnostics: [DiagnosticEntry] = []
     /// Dernière dictée réessayable (réussie, vide, échouée ou annulée).
     private(set) var lastAudio: LastAudio?
@@ -137,6 +149,7 @@ final class AppState {
         palette = PaletteWindowController(state: self)
         startHotkeyWhenAllowed()
         loadEngine()
+        checkForUpdateIfDue()
         if permissions.microphone == .granted { recorder.prepare() }
 
         if !defaults.bool(forKey: SettingsKey.onboardingDone) || !permissions.allGranted {
@@ -561,6 +574,77 @@ final class AppState {
             combos[combo] = { [weak self] in MainActor.assumeIsolated { self?.palette?.toggle() } }
         }
         hotkey.combos = combos
+    }
+
+    // MARK: - Mise à jour
+
+    var currentVersion: String {
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?"
+    }
+
+    /// La version plus récente trouvée sur GitHub, s'il y en a une.
+    var availableUpdate: AppRelease? {
+        if case .available(let release) = updateStatus { return release }
+        return nil
+    }
+
+    /// Une fois par jour, au lancement: regarde s'il y a une version plus récente. N'installe rien.
+    private func checkForUpdateIfDue() {
+        let last = defaults.object(forKey: SettingsKey.lastUpdateCheck) as? Date ?? .distantPast
+        guard Date().timeIntervalSince(last) > 86_400 else { return }
+        checkForUpdate(manual: false)
+    }
+
+    /// `manual` faux: un échec (pas de réseau) reste silencieux.
+    func checkForUpdate(manual: Bool) {
+        switch updateStatus {
+        case .checking, .installing: return
+        default: break
+        }
+        if manual { updateStatus = .checking }
+        let current = currentVersion
+        Task { [weak self] in
+            do {
+                let release = try await AppUpdater.latest()
+                guard let self else { return }
+                self.defaults.set(Date(), forKey: SettingsKey.lastUpdateCheck)
+                if AppUpdater.isNewer(release.version, than: current) {
+                    self.updateStatus = .available(release)
+                } else if manual {
+                    self.updateStatus = .upToDate
+                }
+            } catch {
+                guard let self, manual else { return }
+                self.updateStatus = .failed(error.localizedDescription)
+            }
+        }
+    }
+
+    /// Télécharge la version offerte, vérifie sa signature, remplace l'app et la relance.
+    func installUpdate() {
+        guard case .available(let release) = updateStatus else { return }
+        updateStatus = .installing(release)
+        let installed = Bundle.main.bundleURL
+        Task { [weak self] in
+            do {
+                try await AppUpdater.install(release, over: installed)
+                log.info("Mise à jour installée: \(release.version, privacy: .public)")
+                self?.relaunch(installed)
+            } catch {
+                log.error("Mise à jour en échec: \(error.localizedDescription, privacy: .public)")
+                self?.updateStatus = .failed(error.localizedDescription)
+            }
+        }
+    }
+
+    /// Rouvre l'app une fois ce processus terminé, puis quitte.
+    private func relaunch(_ app: URL) {
+        let script = #"while kill -0 "$1" 2>/dev/null; do sleep 0.2; done; open "$2""#
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/bin/sh")
+        process.arguments = ["-c", script, "sh", String(ProcessInfo.processInfo.processIdentifier), app.path]
+        try? process.run()
+        NSApp.terminate(nil)
     }
 
     // MARK: - Moteur

@@ -2,8 +2,7 @@ import MurmureKit
 import SwiftUI
 
 enum SettingsSection: String, CaseIterable, Identifiable {
-    case general, shortcuts, microphone, transcription, cleanup, dictionary, notch, history,
-         permissions, statistics, diagnostics
+    case general, shortcuts, dictation, text, history, advanced
 
     var id: String { rawValue }
 
@@ -11,15 +10,10 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         switch self {
         case .general: tr("Général", "General")
         case .shortcuts: tr("Raccourcis", "Shortcuts")
-        case .microphone: tr("Micro", "Microphone")
-        case .transcription: "Transcription"
-        case .cleanup: tr("Nettoyage", "Cleanup")
-        case .dictionary: tr("Dictionnaire", "Dictionary")
-        case .notch: "Notch"
+        case .dictation: tr("Dictée", "Dictation")
+        case .text: tr("Texte", "Text")
         case .history: tr("Historique", "History")
-        case .permissions: "Permissions"
-        case .statistics: tr("Statistiques", "Statistics")
-        case .diagnostics: tr("Diagnostic", "Diagnostics")
+        case .advanced: tr("Avancé", "Advanced")
         }
     }
 
@@ -27,20 +21,16 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         switch self {
         case .general: "gearshape"
         case .shortcuts: "keyboard"
-        case .microphone: "mic"
-        case .transcription: "waveform"
-        case .cleanup: "wand.and.sparkles"
-        case .dictionary: "character.book.closed"
-        case .notch: "macbook"
+        case .dictation: "mic"
+        case .text: "wand.and.sparkles"
         case .history: "clock.arrow.circlepath"
-        case .permissions: "lock.shield"
-        case .statistics: "chart.bar"
-        case .diagnostics: "stethoscope"
+        case .advanced: "wrench.and.screwdriver"
         }
     }
 }
 
 /// Fenêtre Réglages: barre latérale + formulaire groupé, comme Réglages Système.
+/// Chaque catégorie réunit plusieurs blocs (`…Settings`), qui rendent chacun leurs sections.
 struct SettingsView: View {
     @State private var selection: SettingsSection = .general
 
@@ -51,19 +41,26 @@ struct SettingsView: View {
             }
             .navigationSplitViewColumnWidth(200)
         } detail: {
-            Group {
+            Form {
                 switch selection {
-                case .general: GeneralSettings()
-                case .shortcuts: ShortcutSettings()
-                case .microphone: MicrophoneSettings()
-                case .transcription: TranscriptionSettings()
-                case .cleanup: CleanupSettings()
-                case .dictionary: DictionarySettings()
-                case .notch: NotchSettings()
-                case .history: HistorySettings()
-                case .permissions: PermissionsSettings()
-                case .statistics: StatisticsSettings()
-                case .diagnostics: DiagnosticSettings()
+                case .general:
+                    GeneralSettings()
+                    NotchSettings()
+                case .shortcuts:
+                    ShortcutSettings()
+                case .dictation:
+                    MicrophoneSettings()
+                    TranscriptionSettings()
+                case .text:
+                    CleanupSettings()
+                    DictionarySettings()
+                case .history:
+                    HistorySettings()
+                    StatisticsSettings()
+                case .advanced:
+                    PermissionsSettings()
+                    DiagnosticSettings()
+                    ModelSettings()
                 }
             }
             .formStyle(.grouped)
@@ -81,13 +78,53 @@ struct GeneralSettings: View {
 
     var body: some View {
         @Bindable var state = state
-        Form {
+        Group {
             Section {
                 Toggle(tr("Ouvrir murmure à l'ouverture de session", "Open murmure at login"), isOn: $state.launchAtLogin)
                 Toggle(tr("Afficher l'icône dans la barre de menus", "Show icon in menu bar"), isOn: $showMenuBarIcon)
             } footer: {
                 if !showMenuBarIcon {
                     Text(tr("Sans l'icône, ouvre les réglages par la palette (\(state.paletteCombo?.display ?? "raccourci désactivé")).", "Without the icon, open settings from the palette (\(state.paletteCombo?.display ?? "shortcut off"))."))
+                }
+            }
+            Section {
+                LabeledContent("Version") {
+                    HStack(spacing: 8) {
+                        Text(state.currentVersion).foregroundStyle(.secondary)
+                        switch state.updateStatus {
+                        case .checking, .installing:
+                            ProgressView().controlSize(.small)
+                        case .available(let release):
+                            Button(tr("Installer la \(release.version) et relancer", "Install \(release.version) and Relaunch")) {
+                                state.installUpdate()
+                            }
+                        case .idle, .upToDate, .failed:
+                            Button(tr("Rechercher une mise à jour", "Check for Updates")) {
+                                state.checkForUpdate(manual: true)
+                            }
+                        }
+                    }
+                }
+                if case .available(let release) = state.updateStatus, !release.notes.isEmpty {
+                    Text(release.notes)
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .textSelection(.enabled)
+                }
+            } header: {
+                Text(tr("Mise à jour", "Updates"))
+            } footer: {
+                switch state.updateStatus {
+                case .idle, .checking:
+                    Text(tr("murmure regarde une fois par jour s'il y a une version plus récente sur GitHub. Rien ne s'installe sans ton clic.", "murmure checks GitHub once a day for a newer version. Nothing installs without your click."))
+                case .upToDate:
+                    Text(tr("Tu as la dernière version.", "You have the latest version."))
+                case .available(let release):
+                    Text(tr("La version \(release.version) est offerte.", "Version \(release.version) is available."))
+                case .installing(let release):
+                    Text(tr("Téléchargement et installation de la \(release.version)…", "Downloading and installing \(release.version)…"))
+                case .failed(let message):
+                    Text(message).foregroundStyle(.red)
                 }
             }
             Section {
@@ -117,7 +154,7 @@ struct ShortcutSettings: View {
 
     var body: some View {
         @Bindable var state = state
-        Form {
+        Group {
             Section {
                 ForEach(state.triggers) { key in
                     HStack {
@@ -198,7 +235,7 @@ struct MicrophoneSettings: View {
 
     var body: some View {
         @Bindable var state = state
-        Form {
+        Group {
             Section {
                 Picker(tr("Entrée", "Input"), selection: $state.microphoneUID) {
                     Text(tr("Automatique", "Automatic")).tag(String?.none)
@@ -209,10 +246,12 @@ struct MicrophoneSettings: View {
                 Toggle(tr("Éviter les micros Bluetooth", "Avoid Bluetooth microphones"), isOn: $state.avoidBluetoothMic)
                     .disabled(state.microphoneUID != nil)
                 LabeledContent(tr("Micro utilisé", "Microphone in use"), value: state.activeMicrophoneName)
+            } header: {
+                Text(tr("Micro", "Microphone"))
             } footer: {
                 Text(tr("Automatique suit l'entrée du système. Un micro Bluetooth (AirPods) met jusqu'à une seconde à s'allumer et le début de la dictée est perdu: avec l'option activée, murmure prend alors le micro intégré du Mac. Le son continue de jouer dans les écouteurs.", "Automatic follows the system input. A Bluetooth microphone (AirPods) takes up to a second to turn on and the start of the dictation is lost: with this option on, murmure uses the Mac's built-in microphone instead. Sound keeps playing in your headphones."))
             }
-            Section("Test") {
+            Section(tr("Test du micro", "Microphone Test")) {
                 LabeledContent(tr("Niveau", "Level")) {
                     ProgressView(value: Double(tester.level))
                         .frame(width: 220)
@@ -263,7 +302,6 @@ final class MicrophoneTester {
 
 struct TranscriptionSettings: View {
     @Environment(AppState.self) private var state
-    @State private var models: [ModelFolder] = []
 
     /// Ce que fait la langue de sortie choisie, et ses limites avec le moteur choisi.
     private var outputLanguageNote: String {
@@ -291,7 +329,7 @@ struct TranscriptionSettings: View {
 
     var body: some View {
         @Bindable var state = state
-        Form {
+        Group {
             Section {
                 Picker(tr("Moteur", "Engine"), selection: $state.engine) {
                     ForEach(EngineID.allCases) { engine in
@@ -311,6 +349,8 @@ struct TranscriptionSettings: View {
                         Text(message).foregroundStyle(.red)
                     }
                 }
+            } header: {
+                Text("Transcription")
             } footer: {
                 Text(tr("Changer de moteur télécharge son modèle au besoin. Tout roule sur ce Mac.", "Switching engines downloads its model if needed. Everything runs on this Mac."))
             }
@@ -323,6 +363,18 @@ struct TranscriptionSettings: View {
             } footer: {
                 Text(outputLanguageNote)
             }
+        }
+    }
+}
+
+/// Un dossier de modèle sur le disque (Parakeet par FluidAudio, Whisper par WhisperKit).
+/// Modèles de transcription sur le disque, avec leur taille; on peut les supprimer.
+struct ModelSettings: View {
+    @Environment(AppState.self) private var state
+    @State private var models: [ModelFolder] = []
+
+    var body: some View {
+        Group {
             Section(tr("Modèles téléchargés", "Downloaded Models")) {
                 if models.isEmpty {
                     Text(tr("Aucun modèle sur le disque.", "No models on disk.")).foregroundStyle(.secondary)
@@ -347,7 +399,6 @@ struct TranscriptionSettings: View {
     }
 }
 
-/// Un dossier de modèle sur le disque (Parakeet par FluidAudio, Whisper par WhisperKit).
 struct ModelFolder: Identifiable {
     let url: URL
     let size: Int64
@@ -390,7 +441,7 @@ struct CleanupSettings: View {
     var body: some View {
         @Bindable var state = state
         @Bindable var modes = state.appModes
-        Form {
+        Group {
             Section {
                 Toggle(tr("Nettoyer le texte avec l'IA locale", "Clean up text with local AI"), isOn: $state.cleanupEnabled)
                 Picker(tr("Ton par défaut", "Default tone"), selection: $state.defaultStyle) {
@@ -399,6 +450,8 @@ struct CleanupSettings: View {
                     }
                 }
                 .disabled(!state.cleanupEnabled)
+            } header: {
+                Text(tr("Nettoyage", "Cleanup"))
             } footer: {
                 if let reason = LLMCleaner.unavailableReason {
                     Text(tr("\(reason) Sans lui, seules les règles s'appliquent (hésitations, dictionnaire).", "\(reason) Without it, only the rules apply (filler words, dictionary)."))
@@ -463,7 +516,7 @@ struct DictionarySettings: View {
 
     var body: some View {
         @Bindable var dictionary = state.dictionary
-        Form {
+        Group {
             Section {
                 ForEach($dictionary.entries) { $entry in
                     HStack {
@@ -515,8 +568,8 @@ struct NotchSettings: View {
     @AppStorage(SettingsKey.showWithoutNotch) private var showWithoutNotch = true
 
     var body: some View {
-        Form {
-            Section {
+        Group {
+            Section("Notch") {
                 Picker(tr("Taille", "Size"), selection: $scale) {
                     Text(tr("Compacte", "Compact")).tag(0.85)
                     Text(tr("Normale", "Normal")).tag(1.0)
@@ -560,7 +613,7 @@ struct HistorySettings: View {
 
     var body: some View {
         @Bindable var history = state.history
-        Form {
+        Group {
             Section {
                 Picker(tr("Garder les dictées", "Keep dictations"), selection: $history.retention) {
                     ForEach(HistoryRetention.allCases) { retention in
@@ -568,6 +621,8 @@ struct HistorySettings: View {
                     }
                 }
                 LabeledContent(tr("Dictées gardées", "Dictations kept"), value: "\(state.history.items.count)")
+            } header: {
+                Text(tr("Historique", "History"))
             } footer: {
                 Text(tr("L'historique reste sur ce Mac. Il sert à la palette et au raccourci « Recoller la dernière dictée ».", "History stays on this Mac. It powers the palette and the “Paste last dictation again” shortcut."))
             }
@@ -575,12 +630,12 @@ struct HistorySettings: View {
                 Button(tr("Ouvrir la palette", "Open palette")) { state.palette?.show() }
                 Button(tr("Effacer tout l'historique…", "Clear All History…"), role: .destructive) { confirmClear = true }
                     .disabled(state.history.items.isEmpty)
+                    .confirmationDialog(tr("Effacer tout l'historique?", "Clear all history?"), isPresented: $confirmClear) {
+                        Button(tr("Effacer", "Clear"), role: .destructive) { state.history.clear() }
+                    } message: {
+                        Text(tr("Les \(state.history.items.count) dictées gardées seront supprimées. Les statistiques ne changent pas.", "The \(state.history.items.count) saved dictations will be deleted. Statistics are not affected."))
+                    }
             }
-        }
-        .confirmationDialog(tr("Effacer tout l'historique?", "Clear all history?"), isPresented: $confirmClear) {
-            Button(tr("Effacer", "Clear"), role: .destructive) { state.history.clear() }
-        } message: {
-            Text(tr("Les \(state.history.items.count) dictées gardées seront supprimées. Les statistiques ne changent pas.", "The \(state.history.items.count) saved dictations will be deleted. Statistics are not affected."))
         }
     }
 }
@@ -591,13 +646,15 @@ struct PermissionsSettings: View {
     @Environment(AppState.self) private var state
 
     var body: some View {
-        Form {
+        Group {
             Section {
                 ForEach(PermissionKind.allCases) { kind in
                     PermissionRow(kind: kind, status: state.permissions.status(kind)) {
                         state.permissions.request(kind)
                     }
                 }
+            } header: {
+                Text("Permissions")
             } footer: {
                 Text(tr("murmure fonctionne entièrement sur ce Mac. Aucun audio ni texte ne sort de l'ordinateur.", "murmure runs entirely on this Mac. No audio or text ever leaves the computer."))
             }
@@ -645,14 +702,14 @@ struct StatisticsSettings: View {
 
     var body: some View {
         let stats = state.stats.stats
-        Form {
+        Group {
             Section {
                 LabeledContent(tr("Dictées", "Dictations"), value: "\(stats.dictations)")
                 LabeledContent(tr("Mots dictés", "Words dictated"), value: stats.words.formatted())
                 LabeledContent(tr("Temps de parole", "Speaking time"), value: duration(stats.audioSeconds))
                 LabeledContent(tr("Débit moyen", "Average pace"), value: stats.dictations > 0 ? tr("\(Int(stats.wordsPerMinute)) mots/min", "\(Int(stats.wordsPerMinute)) words/min") : "—")
             } header: {
-                Text(tr("Depuis le \(stats.since.formatted(date: .long, time: .omitted))", "Since \(stats.since.formatted(date: .long, time: .omitted))"))
+                Text(tr("Statistiques depuis le \(stats.since.formatted(date: .long, time: .omitted))", "Statistics since \(stats.since.formatted(date: .long, time: .omitted))"))
             }
             Section {
                 LabeledContent(tr("Délai moyen avant le collage", "Average time to paste"), value: stats.dictations > 0 ? String(format: "%.2f s", stats.averageLatency) : "—")
@@ -663,10 +720,10 @@ struct StatisticsSettings: View {
             Section {
                 Button(tr("Remettre les statistiques à zéro…", "Reset Statistics…"), role: .destructive) { confirmReset = true }
                     .disabled(stats.dictations == 0)
+                    .confirmationDialog(tr("Remettre les statistiques à zéro?", "Reset statistics?"), isPresented: $confirmReset) {
+                        Button(tr("Remettre à zéro", "Reset"), role: .destructive) { state.stats.reset() }
+                    }
             }
-        }
-        .confirmationDialog(tr("Remettre les statistiques à zéro?", "Reset statistics?"), isPresented: $confirmReset) {
-            Button(tr("Remettre à zéro", "Reset"), role: .destructive) { state.stats.reset() }
         }
     }
 
@@ -686,7 +743,7 @@ struct DiagnosticSettings: View {
     @State private var memory = DiagnosticSettings.memoryFootprint()
 
     var body: some View {
-        Form {
+        Group {
             Section(tr("Dernières dictées", "Recent Dictations")) {
                 if state.diagnostics.isEmpty {
                     Text(tr("Aucune dictée depuis le lancement.", "No dictations since launch.")).foregroundStyle(.secondary)
@@ -718,7 +775,6 @@ struct DiagnosticSettings: View {
             }
             Section {
                 LabeledContent(tr("Mémoire utilisée", "Memory used"), value: ByteCountFormatter.string(fromByteCount: memory, countStyle: .memory))
-                LabeledContent("Version", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "dev")
             }
             Section {
                 Toggle(tr("Garder l'audio des dictées pour le banc d'essai", "Keep dictation audio for the benchmark"), isOn: $keepAudio)

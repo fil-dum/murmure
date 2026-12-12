@@ -38,6 +38,27 @@ var arguments = Array(CommandLine.arguments.dropFirst())
 
 // murmure-bench cleanup [style|translate|structure] [--output auto|french|english] "texte brut" ["autre texte"…]: mesure le
 // nettoyage par IA, la traduction ou la mise en paragraphes et en listes.
+// murmure-bench update <Murmure.app> [--install]: montre la dernière release et dit si elle
+// remplacerait cette app (signature, version). Avec --install, la remplace vraiment.
+if arguments.first == "update" {
+    arguments.removeFirst()
+    guard let path = arguments.first else { fail("Usage: murmure-bench update <Murmure.app> [--install]") }
+    let app = URL(fileURLWithPath: path)
+    do {
+        let release = try await AppUpdater.latest()
+        let current = AppUpdater.version(of: app) ?? "?"
+        print("Installée: \(current). Dernière release: \(release.version) (\(release.archiveURL.lastPathComponent)).")
+        print("Plus récente: \(AppUpdater.isNewer(release.version, than: current) ? "oui" : "non")")
+        if arguments.contains("--install") {
+            try await AppUpdater.install(release, over: app)
+            print("Remplacée. Version sur le disque: \(AppUpdater.version(of: app) ?? "?")")
+        }
+    } catch {
+        fail("Mise à jour: \(error.localizedDescription)")
+    }
+    exit(0)
+}
+
 if arguments.first == "cleanup" {
     arguments.removeFirst()
     var task = LLMCleaner.Task.clean(.standard)

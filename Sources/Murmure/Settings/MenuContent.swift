@@ -12,6 +12,12 @@ struct MenuContent: View {
         if let problem {
             Text(problem)
         }
+        if let update = state.availableUpdate {
+            Button(tr("Installer la version \(update.version)…", "Install Version \(update.version)…")) {
+                NSApp.activate(ignoringOtherApps: true)
+                openSettings()
+            }
+        }
         Toggle(tr("Mettre murmure en pause", "Pause murmure"), isOn: $state.isPaused)
 
         Divider()
