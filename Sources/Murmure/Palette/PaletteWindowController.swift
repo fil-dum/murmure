@@ -32,8 +32,8 @@ final class PaletteModel {
     var selection = 0
     /// Dictée en cours de correction (« Corriger… »): la palette montre le formulaire.
     var correcting: HistoryItem?
-    var heard = ""
-    var written = ""
+    /// Le texte de la dictée, retouché par l'utilisateur.
+    var edited = ""
     /// Message passager du bas de la palette.
     var notice: String?
     @ObservationIgnored unowned let state: AppState
@@ -60,10 +60,15 @@ final class PaletteModel {
     }
 
     func startCorrection(_ item: HistoryItem) {
-        heard = ""
-        written = ""
+        edited = item.text
         notice = nil
         correcting = item
+    }
+
+    /// Les corrections qu'on tire de la retouche: les mots changés, un à trois à la fois.
+    var pendingPairs: [LearnedPair] {
+        guard let correcting else { return [] }
+        return CorrectionLearner.pairs(original: correcting.text, corrected: edited, requireSoundAlike: false)
     }
 
     func cancelCorrection() {
@@ -71,12 +76,12 @@ final class PaletteModel {
     }
 
     func saveCorrection() {
-        let heard = heard.trimmingCharacters(in: .whitespacesAndNewlines)
-        let written = written.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !heard.isEmpty, !written.isEmpty else { return }
-        state.addCorrection(heard: heard, written: written)
+        let pairs = pendingPairs
+        guard !pairs.isEmpty else { return }
+        for pair in pairs { state.addCorrection(heard: pair.heard, written: pair.written) }
         correcting = nil
-        let message = tr("Ajouté au dictionnaire: \(heard) → \(written)", "Added to dictionary: \(heard) → \(written)")
+        let list = pairs.map { "\($0.heard) → \($0.written)" }.joined(separator: ", ")
+        let message = tr("Ajouté au dictionnaire: \(list)", "Added to dictionary: \(list)")
         notice = message
         Task { [weak self] in
             try? await Task.sleep(for: .seconds(3))
@@ -133,14 +138,16 @@ final class PaletteWindowController: NSObject, NSWindowDelegate {
     init(state: AppState) {
         model = PaletteModel(state: state)
         panel = KeyPanel(
-            contentRect: CGRect(x: 0, y: 0, width: 680, height: 460),
+            contentRect: CGRect(x: 0, y: 0, width: PaletteView.windowSize.width, height: PaletteView.windowSize.height),
             styleMask: [.borderless, .nonactivatingPanel, .fullSizeContentView],
             backing: .buffered,
             defer: false)
         super.init()
         panel.isOpaque = false
         panel.backgroundColor = .clear
-        panel.hasShadow = true
+        // Pas d'ombre de fenêtre: AppKit la calcule une fois sur le contenu transparent et la laisse figée
+        // quand la liste change de hauteur (contour gris fantôme). L'ombre vient de la vue SwiftUI.
+        panel.hasShadow = false
         panel.level = .floating
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient]
         panel.isMovableByWindowBackground = true
@@ -152,7 +159,19 @@ final class PaletteWindowController: NSObject, NSWindowDelegate {
         }))
         model.openSettings = { [weak self] in
             self?.hide()
-            NSApp.activate(ignoringOtherApps: true)
+            Self.openSettingsWindow()
+        }
+    }
+
+    /// Ouvre la fenêtre Settings de SwiftUI hors d'une vue SwiftUI. `showSettingsWindow:` ne répond plus
+    /// depuis macOS 14: on déclenche plutôt l'élément « Réglages… » (Cmd+,) du menu d'app que SwiftUI
+    /// crée pour la scène Settings, même en mode accessoire.
+    static func openSettingsWindow() {
+        NSApp.activate(ignoringOtherApps: true)
+        if let menu = NSApp.mainMenu?.items.first?.submenu,
+           let index = menu.items.firstIndex(where: { $0.keyEquivalent == "," && $0.keyEquivalentModifierMask == .command }) {
+            menu.performActionForItem(at: index)
+        } else {
             NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)
         }
     }

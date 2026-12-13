@@ -6,6 +6,10 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 CONFIG="${1:-release}"
 APP="build/Murmure.app"
+# Assemblé à côté, puis mis en place seulement une fois signé: une signature ratée ne doit
+# jamais laisser une app signée ad hoc à la place de la bonne (macOS retirerait alors
+# Accessibilité et Micro au prochain lancement, même s'ils restent cochés dans Réglages).
+STAGE="build/.Murmure-stage.app"
 
 # Sans Xcode, le SDK macOS 27 ne compile pas SwiftUI (@State y est une macro dont le
 # plugin n'est livré qu'avec Xcode). On compile alors avec les outils en ligne de commande
@@ -19,13 +23,13 @@ fi
 swift build -c "$CONFIG" --product Murmure "${SDK_FLAGS[@]}"
 BIN="$(swift build -c "$CONFIG" --show-bin-path "${SDK_FLAGS[@]}")/Murmure"
 
-rm -rf "$APP"
-mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-cp "$BIN" "$APP/Contents/MacOS/Murmure"
-cp Resources/Info.plist "$APP/Contents/Info.plist"
-[ -f Resources/AppIcon.icns ] && cp Resources/AppIcon.icns "$APP/Contents/Resources/"
+rm -rf "$STAGE"
+mkdir -p "$STAGE/Contents/MacOS" "$STAGE/Contents/Resources"
+cp "$BIN" "$STAGE/Contents/MacOS/Murmure"
+cp Resources/Info.plist "$STAGE/Contents/Info.plist"
+[ -f Resources/AppIcon.icns ] && cp Resources/AppIcon.icns "$STAGE/Contents/Resources/"
 # Langues de l'app (textes système comme la demande d'accès au micro): fr et en.
-cp -R Resources/*.lproj "$APP/Contents/Resources/"
+cp -R Resources/*.lproj "$STAGE/Contents/Resources/"
 
 # Signature: l'identité « Murmure Dev » si elle existe dans le trousseau (permissions
 # conservées d'un build à l'autre), sinon signature ad hoc (macOS redemande
@@ -34,6 +38,13 @@ IDENTITY="-"
 if security find-identity -p codesigning 2>/dev/null | grep -q "Murmure Dev"; then
     IDENTITY="Murmure Dev"
 fi
-codesign --force --sign "$IDENTITY" --identifier com.dumelix.murmure "$APP"
-
+if ! codesign --force --sign "$IDENTITY" --identifier com.dumelix.murmure "$STAGE"; then
+    rm -rf "$STAGE"
+    echo "ÉCHEC: signature « $IDENTITY » refusée, $APP n'a pas été remplacée." >&2
+    echo "Depuis une session sans fenêtre (Claude, SSH), le trousseau ne peut pas demander l'accès:" >&2
+    echo "relancer scripts/bundle.sh dans l'app Terminal." >&2
+    exit 1
+fi
+rm -rf "$APP"
+mv "$STAGE" "$APP"
 echo "OK: $APP (signature: $IDENTITY)"

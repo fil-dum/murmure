@@ -7,7 +7,12 @@ struct PaletteView: View {
     let activate: (PaletteRow) -> Void
     @FocusState private var focus: Field?
 
-    enum Field { case search, heard, written }
+    enum Field { case search, edited }
+
+    /// Marge transparente autour du verre: assez large pour que l'ombre ne soit pas coupée.
+    static let margin: CGFloat = 48
+    /// Le verre garde 660 × 440 au plus; la fenêtre ajoute la marge tout autour.
+    static let windowSize = CGSize(width: 660 + 2 * margin, height: 440 + 2 * margin)
 
     var body: some View {
         VStack(spacing: 0) {
@@ -23,37 +28,43 @@ struct PaletteView: View {
                 footer
             }
             .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+            .shadow(color: .black.opacity(0.22), radius: 16, y: 6)
             Spacer(minLength: 0)
         }
-        .padding(10)
-        .frame(width: 680, height: 460, alignment: .top)
+        .padding(Self.margin)
+        .frame(width: Self.windowSize.width, height: Self.windowSize.height, alignment: .top)
         .onAppear { focus = .search }
         .onChange(of: model.correcting?.id) { _, id in
-            focus = id == nil ? .search : .heard
+            focus = id == nil ? .search : .edited
         }
     }
 
-    /// « Corriger… »: une correction du dictionnaire tirée d'une dictée de l'historique.
+    /// « Corriger… »: l'utilisateur corrige les mots dans le texte; chaque mot changé devient
+    /// une correction du dictionnaire.
     private func correctionForm(_ item: HistoryItem) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(tr("Corriger partout", "Fix Everywhere"))
                 .font(.headline)
-            Text(item.text)
-                .lineLimit(4)
-                .foregroundStyle(.secondary)
-                .textSelection(.enabled)
-            Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 8) {
-                GridRow {
-                    Text(tr("Entendu", "Heard"))
-                    TextField(tr("ex. on shape", "e.g. on shape"), text: $model.heard)
-                        .textFieldStyle(.roundedBorder)
-                        .focused($focus, equals: .heard)
-                }
-                GridRow {
-                    Text(tr("Écrit", "Written"))
-                    TextField(tr("ex. Onshape", "e.g. Onshape"), text: $model.written)
-                        .textFieldStyle(.roundedBorder)
-                        .focused($focus, equals: .written)
+            TextEditor(text: $model.edited)
+                .font(.body)
+                .scrollContentBackground(.hidden)
+                .padding(8)
+                .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 8))
+                .frame(height: 140)
+                .focused($focus, equals: .edited)
+            let pairs = model.pendingPairs
+            if pairs.isEmpty {
+                Text(tr("Corrige les mots mal transcrits directement dans le texte.", "Fix the misheard words right in the text."))
+                    .foregroundStyle(.secondary)
+            } else {
+                VStack(alignment: .leading, spacing: 4) {
+                    ForEach(pairs, id: \.self) { pair in
+                        HStack(spacing: 8) {
+                            Text(pair.heard).foregroundStyle(.secondary)
+                            Image(systemName: "arrow.right").foregroundStyle(.secondary)
+                            Text(pair.written).fontWeight(.medium)
+                        }
+                    }
                 }
             }
             Text(tr(

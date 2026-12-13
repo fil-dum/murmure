@@ -31,6 +31,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             NotchSnapshot.write(to: URL(fileURLWithPath: arguments[index + 1]))
             exit(0)
         }
+        // Diagnostic: `--ax-probe <bundle id> <fichier> [délai en s]` écrit ce que Murmure peut lire du champ
+        // actif de cette app, puis quitte.
+        if let index = arguments.firstIndex(of: "--ax-probe"), index + 2 < arguments.count {
+            let bundleID = arguments[index + 1], output = arguments[index + 2]
+            let delay = index + 3 < arguments.count ? Double(arguments[index + 3]) ?? 0 : 0
+            Task {
+                let report = await AccessibilityProbe.report(bundleID: bundleID, delay: delay)
+                try? report.write(toFile: output, atomically: true, encoding: .utf8)
+                exit(0)
+            }
+            return
+        }
         AppState.shared.start()
         if CommandLine.arguments.contains("--demo-notch") {
             runNotchDemo()
@@ -66,10 +78,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// Rouvrir l'app (Finder, Spotlight, `open`) alors qu'elle tourne: comme elle n'a pas de
-    /// Dock, on montre l'assistant tant que la mise en route n'est pas finie, sinon la palette.
+    /// Dock, on montre l'assistant tant que le premier lancement n'est pas fini, sinon la palette.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         let state = AppState.shared
-        if !state.permissions.allGranted || !UserDefaults.standard.bool(forKey: SettingsKey.onboardingDone) {
+        if !UserDefaults.standard.bool(forKey: SettingsKey.onboardingDone) {
             state.showOnboarding()
         } else {
             state.palette?.show()

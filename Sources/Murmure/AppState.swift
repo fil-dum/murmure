@@ -29,6 +29,10 @@ enum SettingsKey {
     static let structureText = "structureText"
     static let showWithoutNotch = "showWithoutNotch"
     static let onboardingDone = "onboardingDone"
+    static let learnFromEdits = "learnFromEdits"
+    static let learningMode = "learningMode"
+    static let learningSince = "learningSince"
+    static let approximateMatching = "approximateMatching"
 }
 
 let log = Logger(subsystem: "com.dumelix.murmure", category: "app")
@@ -75,6 +79,7 @@ final class AppState {
     let dictionary = DictionaryStore()
     let stats = StatsStore()
     let appModes = AppModeStore()
+    let learning: LearningStore
 
     private(set) var hotkeyActive = false
     private(set) var engineStatus: EngineStatus = .loading
@@ -89,6 +94,7 @@ final class AppState {
     @ObservationIgnored private let recorder = AudioRecorder()
     @ObservationIgnored private let cleaner = LLMCleaner()
     @ObservationIgnored private let media = MediaPauser()
+    @ObservationIgnored private let watcher = CorrectionWatcher()
     @ObservationIgnored private var retryTimer: Timer?
     @ObservationIgnored private var notch: NotchWindowController?
     @ObservationIgnored private(set) var palette: PaletteWindowController?
@@ -103,6 +109,8 @@ final class AppState {
     private init() {
         dictation = DictationController(capture: recorder)
         defaults.register(defaults: [
+            SettingsKey.learnFromEdits: true,
+            SettingsKey.approximateMatching: true,
             SettingsKey.showMenuBarIcon: true,
             SettingsKey.cleanupEnabled: true,
             SettingsKey.structureText: true,
@@ -114,6 +122,11 @@ final class AppState {
             SettingsKey.notchScale: 1.0,
             SettingsKey.translateLanguage: "anglais",
         ])
+        learning = LearningStore()
+        watcher.onPairs = { [weak self] pairs in
+            guard let self else { return }
+            self.learning.record(pairs, dictionary: self.dictionary)
+        }
     }
 
     func start() {
@@ -152,7 +165,9 @@ final class AppState {
         checkForUpdateIfDue()
         if permissions.microphone == .granted { recorder.prepare() }
 
-        if !defaults.bool(forKey: SettingsKey.onboardingDone) || !permissions.allGranted {
+        // L'assistant ne s'ouvre seul qu'au tout premier lancement. Ensuite, jamais de fenêtre au
+        // démarrage: une permission manquante se voit dans le menu et dans Réglages > Permissions.
+        if !defaults.bool(forKey: SettingsKey.onboardingDone) {
             showOnboarding()
         }
     }
@@ -168,6 +183,8 @@ final class AppState {
 
     /// Au début de l'écoute: fige le contexte et prépare la suite.
     private func dictationStarted() {
+        // La dictée précédente est close: ses corrections comptent maintenant.
+        watcher.finish()
         prepareContext()
         if pauseMedia { media.pauseIfPlaying() }
         log.info("Micro utilisé: \(self.activeMicrophoneName, privacy: .public)")
@@ -177,7 +194,8 @@ final class AppState {
     /// Fige l'app cible et le ton, et prépare le nettoyage.
     private func prepareContext() {
         targetApp = NSWorkspace.shared.frontmostApplication
-        let rules = RuleCleaner(dictionary: dictionary.entries)
+        if learning.enabled, let pid = targetApp?.processIdentifier { CorrectionWatcher.prepare(pid: pid) }
+        let rules = RuleCleaner(dictionary: dictionary.entries, approximate: approximateMatching)
         let cleaner = cleaner
         let task = currentTask()
         let output = outputLanguage
@@ -240,14 +258,13 @@ final class AppState {
     /// Ajoute une correction au dictionnaire (ou remplace celle du même terme entendu).
     /// Elle vaut dès la dictée suivante; les dictées passées ne changent pas.
     func addCorrection(heard: String, written: String) {
-        let heard = heard.trimmingCharacters(in: .whitespacesAndNewlines)
-        let written = written.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !heard.isEmpty, !written.isEmpty else { return }
-        if let index = dictionary.entries.firstIndex(where: { $0.heard.caseInsensitiveCompare(heard) == .orderedSame }) {
-            dictionary.entries[index].written = written
-        } else {
-            dictionary.entries.append(DictionaryEntry(heard: heard, written: written))
-        }
+        dictionary.add(heard: heard, written: written)
+    }
+
+    /// Reconnaît aussi les mots qui se prononcent comme un terme du dictionnaire.
+    var approximateMatching: Bool {
+        get { value { defaults.bool(forKey: SettingsKey.approximateMatching) } }
+        set { defaults.set(newValue, forKey: SettingsKey.approximateMatching); changed() }
     }
 
     private func dictationEnded() {
@@ -277,6 +294,10 @@ final class AppState {
             """)
         lastAudio = LastAudio(samples: result.samples, translate: translating)
         if !result.pasted { TextInserter.copy(result.text) }
+        // Apprentissage: on regarde ce que l'utilisateur retouche dans le texte collé.
+        if result.pasted, learning.enabled, let pid = targetApp?.processIdentifier {
+            watcher.watch(pasted: result.text, in: pid)
+        }
         if sounds, result.pasted { NSSound(named: "Pop")?.play() }
 
         history.add(HistoryItem(
@@ -304,7 +325,7 @@ final class AppState {
     func transcribeFile(_ url: URL) {
         guard dictation.phase == .idle, let transcriber = dictation.transcriber else { return }
         dictation.preview(.processing)
-        let rules = RuleCleaner(dictionary: dictionary.entries)
+        let rules = RuleCleaner(dictionary: dictionary.entries, approximate: approximateMatching)
         Task {
             do {
                 let clock = ContinuousClock()

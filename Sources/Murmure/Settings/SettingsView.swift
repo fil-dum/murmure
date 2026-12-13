@@ -516,13 +516,49 @@ struct DictionarySettings: View {
 
     var body: some View {
         @Bindable var dictionary = state.dictionary
+        @Bindable var learning = state.learning
+        @Bindable var app = state
         Group {
+            Section {
+                Toggle(tr("Apprendre de mes corrections", "Learn from my corrections"), isOn: $learning.enabled)
+                Picker(tr("Mots appris", "Learned words"), selection: $learning.mode) {
+                    ForEach(LearningMode.allCases) { mode in
+                        Text(mode.title).tag(mode)
+                    }
+                }
+                .disabled(!learning.enabled)
+            } header: {
+                Text(tr("Apprentissage", "Learning"))
+            } footer: {
+                Text(tr("Après chaque dictée, murmure relit le champ pendant 2 minutes pour voir les mots que tu corriges. Un mot corrigé \(LearningStore.threshold) fois de la même façon devient un terme du dictionnaire. Tout reste sur ce Mac. Marche dans les apps qui laissent lire leur texte (Notes, Mail, Messages…); ailleurs, corrige dans la palette (⌘E).", "After each dictation, murmure rereads the field for 2 minutes to see which words you fix. A word fixed the same way \(LearningStore.threshold) times becomes a dictionary term. Everything stays on this Mac. Works in apps that expose their text (Notes, Mail, Messages…); elsewhere, fix it in the palette (⌘E)."))
+            }
+            if !learning.proposals.isEmpty {
+                Section(tr("Proposés", "Suggested")) {
+                    ForEach(learning.proposals) { candidate in
+                        HStack {
+                            Text(candidate.pair.heard)
+                            Image(systemName: "arrow.right").foregroundStyle(.secondary)
+                            Text(candidate.pair.written).fontWeight(.medium)
+                            Text(tr("\(candidate.count) fois", "\(candidate.count) times")).foregroundStyle(.secondary)
+                            Spacer()
+                            Button(tr("Ignorer", "Ignore")) { learning.ignore(candidate) }
+                            Button(tr("Ajouter", "Add")) { learning.accept(candidate, into: dictionary) }
+                                .keyboardShortcut(.defaultAction)
+                        }
+                    }
+                }
+            }
             Section {
                 ForEach($dictionary.entries) { $entry in
                     HStack {
                         TextField(tr("Entendu", "Heard"), text: $entry.heard, prompt: Text("on shape"))
                         Image(systemName: "arrow.right").foregroundStyle(.secondary)
                         TextField(tr("Écrit", "Written"), text: $entry.written, prompt: Text("Onshape"))
+                        if entry.learned {
+                            Image(systemName: "sparkles")
+                                .foregroundStyle(.secondary)
+                                .help(tr("Appris de tes corrections", "Learned from your corrections"))
+                        }
                         Button {
                             dictionary.entries.removeAll { $0.id == entry.id }
                         } label: {
@@ -542,10 +578,11 @@ struct DictionarySettings: View {
                         Text(importMessage).foregroundStyle(.secondary)
                     }
                 }
+                Toggle(tr("Reconnaître les variantes qui sonnent pareil", "Match variants that sound alike"), isOn: $app.approximateMatching)
             } header: {
                 Text(tr("Termes", "Terms"))
             } footer: {
-                Text(tr("Quand la transcription produit le texte de gauche, murmure écrit celui de droite. Utile pour les noms propres et les termes techniques. Import: un fichier texte, une ligne par terme, « entendu = écrit ».", "When the transcription produces the text on the left, murmure writes the one on the right. Useful for proper names and technical terms. Import: a text file, one term per line, “heard = written”."))
+                Text(tr("Quand la transcription produit le texte de gauche, murmure écrit celui de droite. Avec les variantes, « on chèpe » ou « onshap » deviennent aussi « Onshape ». Les petits mots courants (le, de, on…) ne sont jamais changés. Import: un fichier texte, une ligne par terme, « entendu = écrit ».", "When the transcription produces the text on the left, murmure writes the one on the right. With variants, “on chèpe” or “onshap” also become “Onshape”. Short common words (the, of, on…) are never changed. Import: a text file, one term per line, “heard = written”."))
             }
         }
     }

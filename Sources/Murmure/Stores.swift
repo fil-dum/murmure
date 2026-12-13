@@ -153,6 +153,139 @@ final class DictionaryStore {
         }
         return added
     }
+
+    /// Ajoute une correction (ou remplace celle du même terme entendu).
+    func add(heard: String, written: String, learned: Bool = false) {
+        let heard = heard.trimmingCharacters(in: .whitespacesAndNewlines)
+        let written = written.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !heard.isEmpty, !written.isEmpty else { return }
+        if let index = entries.firstIndex(where: { $0.heard.caseInsensitiveCompare(heard) == .orderedSame }) {
+            entries[index].written = written
+            entries[index].learned = learned
+        } else {
+            entries.append(DictionaryEntry(heard: heard, written: written, learned: learned))
+        }
+    }
+
+    func learn(_ pair: LearnedPair) {
+        add(heard: pair.heard, written: pair.written, learned: true)
+    }
+}
+
+// MARK: - Mots appris
+
+/// Une correction vue au moins une fois, pas encore au dictionnaire.
+struct LearnedCandidate: Codable, Identifiable, Hashable {
+    var id = UUID()
+    var pair: LearnedPair
+    var count = 1
+    var lastSeen = Date()
+}
+
+/// Qui décide d'ajouter un mot appris au dictionnaire.
+enum LearningMode: String, CaseIterable, Identifiable {
+    case propose, automatic
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .propose: tr("Me les proposer", "Suggest them to me")
+        case .automatic: tr("Les ajouter seuls", "Add them automatically")
+        }
+    }
+}
+
+@MainActor
+@Observable
+final class LearningStore {
+    /// Vues avant de devenir une proposition (ou d'entrer seules au dictionnaire).
+    static let threshold = 2
+    /// Sans choix de l'utilisateur, murmure propose les deux premières semaines, puis ajoute seul.
+    static let proposalPeriod: TimeInterval = 14 * 86_400
+
+    private(set) var candidates: [LearnedCandidate] = []
+    private(set) var ignored: [LearnedPair] = []
+    private let file = "learning.json"
+    private let defaults = UserDefaults.standard
+    private var revision = 0
+
+    private struct Saved: Codable {
+        var candidates: [LearnedCandidate]
+        var ignored: [LearnedPair]
+    }
+
+    init() {
+        let saved = AppFolder.load(Saved.self, from: file)
+        candidates = saved?.candidates ?? []
+        ignored = saved?.ignored ?? []
+        if defaults.object(forKey: SettingsKey.learningSince) == nil {
+            defaults.set(Date(), forKey: SettingsKey.learningSince)
+        }
+    }
+
+    var enabled: Bool {
+        get { access(keyPath: \.revision); return defaults.bool(forKey: SettingsKey.learnFromEdits) }
+        set { defaults.set(newValue, forKey: SettingsKey.learnFromEdits); revision += 1 }
+    }
+
+    var mode: LearningMode {
+        get {
+            access(keyPath: \.revision)
+            if let raw = defaults.string(forKey: SettingsKey.learningMode), let mode = LearningMode(rawValue: raw) {
+                return mode
+            }
+            let since = defaults.object(forKey: SettingsKey.learningSince) as? Date ?? Date()
+            return Date().timeIntervalSince(since) > Self.proposalPeriod ? .automatic : .propose
+        }
+        set { defaults.set(newValue.rawValue, forKey: SettingsKey.learningMode); revision += 1 }
+    }
+
+    /// Les corrections vues assez souvent pour être proposées.
+    var proposals: [LearnedCandidate] {
+        candidates.filter { $0.count >= Self.threshold }.sorted { $0.lastSeen > $1.lastSeen }
+    }
+
+    /// Compte les corrections d'une surveillance. Celles déjà au dictionnaire ou ignorées sont
+    /// laissées de côté; en mode automatique, celles qui atteignent le seuil y entrent.
+    func record(_ pairs: [LearnedPair], dictionary: DictionaryStore) {
+        for pair in pairs {
+            if ignored.contains(where: { $0.matches(pair) }) { continue }
+            if dictionary.entries.contains(where: {
+                $0.heard.caseInsensitiveCompare(pair.heard) == .orderedSame && $0.written == pair.written
+            }) { continue }
+            if let index = candidates.firstIndex(where: { $0.pair.matches(pair) }) {
+                candidates[index].count += 1
+                candidates[index].lastSeen = Date()
+            } else {
+                candidates.append(LearnedCandidate(pair: pair))
+            }
+            log.info("Correction vue: \(pair.heard, privacy: .private) → \(pair.written, privacy: .private)")
+        }
+        if mode == .automatic {
+            for candidate in proposals { accept(candidate, into: dictionary) }
+        }
+        // Les vieilles corrections vues une seule fois s'oublient après 60 jours.
+        let limit = Date().addingTimeInterval(-60 * 86_400)
+        candidates.removeAll { $0.count < Self.threshold && $0.lastSeen < limit }
+        save()
+    }
+
+    func accept(_ candidate: LearnedCandidate, into dictionary: DictionaryStore) {
+        dictionary.learn(candidate.pair)
+        candidates.removeAll { $0.id == candidate.id }
+        save()
+    }
+
+    func ignore(_ candidate: LearnedCandidate) {
+        ignored.append(candidate.pair)
+        candidates.removeAll { $0.id == candidate.id }
+        save()
+    }
+
+    private func save() {
+        AppFolder.save(Saved(candidates: candidates, ignored: ignored), to: file)
+    }
 }
 
 // MARK: - Statistiques
