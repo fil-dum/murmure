@@ -475,7 +475,8 @@ struct CleanupSettings: View {
                     }
                     .contextMenu {
                         Button(tr("Retirer \(mode.name)", "Remove \(mode.name)"), role: .destructive) {
-                            modes.modes.removeAll { $0.id == mode.id }
+                            let id = mode.id  // même piège que le dictionnaire
+                            modes.modes.removeAll { $0.id == id }
                         }
                     }
                 }
@@ -560,7 +561,11 @@ struct DictionarySettings: View {
                                 .help(tr("Appris de tes corrections", "Learned from your corrections"))
                         }
                         Button {
-                            dictionary.entries.removeAll { $0.id == entry.id }
+                            // Lire l'id avant: `entry` passe par le binding vers
+                            // `dictionary.entries`; le lire pendant removeAll = conflit
+                            // d'exclusivité (crash).
+                            let id = entry.id
+                            dictionary.entries.removeAll { $0.id == id }
                         } label: {
                             Image(systemName: "minus.circle")
                         }
