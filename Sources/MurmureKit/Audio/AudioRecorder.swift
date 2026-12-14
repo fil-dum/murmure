@@ -42,6 +42,17 @@ public final class AudioRecorder: @unchecked Sendable {
 
     public func start() throws {
         guard !running else { return }
+        do {
+            try startUnit()
+        } catch {
+            // Unité périmée (micro débranché puis rebranché, service audio de macOS
+            // relancé): on la jette et on réessaie une fois avec une unité neuve.
+            teardown()
+            try startUnit()
+        }
+    }
+
+    private func startUnit() throws {
         try configureIfNeeded()
         guard let unit else { throw TranscriptionError.audioConversionFailed }
         lock.withLock {

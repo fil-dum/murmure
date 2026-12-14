@@ -175,6 +175,7 @@ public final class DictationController {
         do {
             try capture.start()
         } catch {
+            onFailure?("micro: \(error.localizedDescription)", [])
             fail(tr("Micro indisponible", "Microphone unavailable"))
             return
         }

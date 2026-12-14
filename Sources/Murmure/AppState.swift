@@ -152,7 +152,8 @@ final class AppState {
         dictation.onFailure = { [weak self] reason, samples in
             self?.keepForRetry(samples)
             let seconds = Double(samples.count) / AudioConstants.sampleRate
-            log.info("Dictée sans résultat: \(reason, privacy: .public), \(seconds, format: .fixed(precision: 2)) s d'audio")
+            // error: conservé par macOS (info ne l'est pas), pour diagnostiquer après coup.
+            log.error("Dictée sans résultat: \(reason, privacy: .public), \(seconds, format: .fixed(precision: 2)) s d'audio")
             if UserDefaults.standard.bool(forKey: SettingsKey.keepAudio), !samples.isEmpty {
                 BenchRecorder.save(samples, prefix: "echec-")
             }
