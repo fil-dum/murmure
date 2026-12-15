@@ -1,4 +1,5 @@
 import MurmureKit
+import MurmureUI
 import SwiftUI
 
 /// Menu de l'icône dans la barre de menus.
@@ -7,7 +8,7 @@ struct MenuContent: View {
     @Environment(\.openSettings) private var openSettings
 
     var body: some View {
-        @Bindable var state = state
+        @Bindable var center = state.center
         // Quand tout va bien, pas de ligne d'état: le menu reste court.
         if let problem {
             Text(problem)
@@ -18,22 +19,22 @@ struct MenuContent: View {
                 openSettings()
             }
         }
-        Toggle(tr("Mettre murmure en pause", "Pause murmure"), isOn: $state.isPaused)
+        Toggle(tr("Mettre murmure en pause", "Pause murmure"), isOn: $center.isPaused)
 
         Divider()
 
-        if let last = state.lastText {
-            Button(tr("Recoller la dernière dictée", "Paste Last Dictation Again")) { state.pasteLast() }
+        if let last = center.lastText {
+            Button(tr("Recoller la dernière dictée", "Paste Last Dictation Again")) { center.pasteLast() }
             Button(tr("Copier la dernière dictée", "Copy Last Dictation")) { TextInserter.copy(last) }
         }
-        if state.lastAudio != nil {
-            Button(tr("Réessayer la dernière dictée", "Retry Last Dictation")) { state.retryLast() }
+        if center.canRetry {
+            Button(tr("Réessayer la dernière dictée", "Retry Last Dictation")) { center.retryLast() }
         }
-        if state.lastText != nil || state.lastAudio != nil {
+        if center.lastText != nil || center.canRetry {
             Divider()
         }
 
-        Button(tr("Historique…", "History…")) { state.palette?.show() }
+        Button(tr("Historique…", "History…")) { center.showHistory() }
         Button(tr("Réglages…", "Settings…")) {
             NSApp.activate(ignoringOtherApps: true)
             openSettings()
@@ -50,9 +51,9 @@ struct MenuContent: View {
 
     /// Ce qui empêche de dicter, s'il y a lieu.
     private var problem: String? {
-        if !state.permissions.allGranted { return tr("Permissions manquantes", "Missing permissions") }
-        if !state.hotkeyActive { return tr("Touche de dictée inactive", "Dictation key inactive") }
-        switch state.engineStatus {
+        if !state.center.permissions.allGranted { return tr("Permissions manquantes", "Missing permissions") }
+        if !state.center.hotkeyActive { return tr("Touche de dictée inactive", "Dictation key inactive") }
+        switch state.center.engineStatus {
         case .loading: return tr("Chargement du modèle…", "Loading model…")
         case .failed: return tr("Modèle en échec", "Model failed")
         case .ready: return nil

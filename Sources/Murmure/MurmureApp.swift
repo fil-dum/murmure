@@ -1,4 +1,5 @@
 import MurmureKit
+import MurmureUI
 import SwiftUI
 
 @main
@@ -22,13 +23,14 @@ struct MurmureApp: App {
     }
 }
 
+@MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Aucune icône dans le Dock ni dans Cmd+Tab, même lancé hors du bundle.
         NSApp.setActivationPolicy(.accessory)
         let arguments = CommandLine.arguments
         if let index = arguments.firstIndex(of: "--snapshot"), index + 1 < arguments.count {
-            NotchSnapshot.write(to: URL(fileURLWithPath: arguments[index + 1]))
+            AppSnapshot.write(to: URL(fileURLWithPath: arguments[index + 1]))
             exit(0)
         }
         // Diagnostic: `--ax-probe <bundle id> <fichier> [délai en s]` écrit ce que Murmure peut lire du champ
@@ -43,6 +45,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             return
         }
+        if CanifCheck.warn() { return }
         AppState.shared.start()
         if CommandLine.arguments.contains("--demo-notch") {
             runNotchDemo()
@@ -51,7 +54,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Fait défiler les états du notch en boucle, sans micro: pour juger l'animation.
     private func runNotchDemo() {
-        let dictation = AppState.shared.dictation
+        let dictation = AppState.shared.center.dictation
         Task { @MainActor in
             while true {
                 dictation.preview(.idle)
@@ -84,7 +87,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if !UserDefaults.standard.bool(forKey: SettingsKey.onboardingDone) {
             state.showOnboarding()
         } else {
-            state.palette?.show()
+            state.center.showHistory()
         }
         return false
     }

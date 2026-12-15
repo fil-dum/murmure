@@ -2,7 +2,7 @@
 
 Dictée vocale pour Mac, entièrement locale, qui vit dans le notch. Tu tiens une touche, tu parles, tu relâches: le texte est collé dans l'app active. Pas de compte, pas d'abonnement, pas de limite d'usage.
 
-![Murmure à l'écoute](design/apercu-notch/2-ecoute-forte.png)
+![La dernière dictée, ouverte d'un clic sur l'île](design/apercu-ile/p-dictee.png)
 
 ## Ce que ça fait
 
@@ -13,7 +13,7 @@ Dictée vocale pour Mac, entièrement locale, qui vit dans le notch. Tu tiens un
 - **Langue de sortie.** Automatique: le texte sort dans la langue que tu parles, phrase par phrase, en français ou en anglais. Ou toujours en français, ou toujours en anglais: une phrase dite dans l'autre langue est traduite.
 - **Mise à jour en un clic.** Réglages > Général: murmure regarde une fois par jour s'il y a une version plus récente sur GitHub, et l'installe quand tu cliques (signature vérifiée avant de remplacer l'app).
 - **Dictée traduite.** Une deuxième touche colle la traduction de ce que tu dis.
-- **Fichier audio.** Glisse un enregistrement sur le notch pour le transcrire.
+- **Fichier audio.** Glisse un enregistrement sur l'île pour le transcrire.
 - **Collage sûr.** Le texte va seulement dans l'app où la dictée a commencé. Si une autre app est passée devant, il reste au presse-papiers.
 - **Réessayer.** La dernière dictée (même annulée avec Échap) se retranscrit depuis le menu ou la palette, par exemple après un changement de moteur. L'audio reste en mémoire, jamais sur le disque.
 - **Corriger partout.** Dans la palette, ⌘E sur une dictée ajoute au dictionnaire le mot mal compris et sa bonne graphie.
@@ -30,7 +30,7 @@ L'audio et le texte ne quittent pas ton Mac. La transcription et le nettoyage se
 - Un Mac à puce Apple (Apple Silicon).
 - macOS 26 ou plus récent.
 - Apple Intelligence activé pour le nettoyage par IA. Sans lui, seules les règles simples s'appliquent (hésitations, dictionnaire).
-- Un écran à notch n'est pas requis: sans notch, une pastille apparaît en haut de l'écran.
+- Un écran à notch n'est pas requis: sans notch, une pilule apparaît en haut de l'écran pendant la dictée.
 
 ## Installation
 

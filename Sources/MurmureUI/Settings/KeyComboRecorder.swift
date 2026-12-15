@@ -5,6 +5,7 @@ import SwiftUI
 /// Bouton qui enregistre un raccourci clavier: cliquer, puis taper la combinaison.
 struct KeyComboRecorder: View {
     @Binding var combo: KeyCombo?
+    @Environment(DictationCenter.self) private var state
     @State private var recording = false
     @State private var monitor: Any?
 
@@ -29,6 +30,7 @@ struct KeyComboRecorder: View {
 
     private func start() {
         recording = true
+        state.isRecordingKey = true
         monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
             if event.keyCode == 53 {  // Échap: annuler
                 stop()
@@ -52,6 +54,7 @@ struct KeyComboRecorder: View {
         recording = false
         if let monitor { NSEvent.removeMonitor(monitor) }
         monitor = nil
+        if state.isRecordingKey { state.isRecordingKey = false }
     }
 
     private static func label(for event: NSEvent) -> String {

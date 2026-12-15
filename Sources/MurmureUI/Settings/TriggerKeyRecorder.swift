@@ -9,7 +9,7 @@ struct TriggerKeyRecorder: View {
     /// Reçoit la touche choisie. Rend un message si elle est refusée, nil si elle est prise.
     let onRecord: (TriggerKey) -> String?
 
-    @Environment(AppState.self) private var state
+    @Environment(DictationCenter.self) private var state
     @State private var recording = false
     @State private var monitor: Any?
     @State private var message: String?

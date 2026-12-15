@@ -3,22 +3,23 @@ import Foundation
 import MurmureKit
 import Observation
 
-enum AppFolder {
-    static var url: URL {
-        let url = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("Murmure", isDirectory: true)
+/// Le dossier où l'app hôte garde les données de la dictée.
+struct DictationFolder {
+    let url: URL
+
+    init(url: URL) {
+        self.url = url
         try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
-        return url
     }
 
-    static func load<T: Decodable>(_ type: T.Type, from name: String) -> T? {
+    func load<T: Decodable>(_ type: T.Type, from name: String) -> T? {
         guard let data = try? Data(contentsOf: url.appendingPathComponent(name)) else { return nil }
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         return try? decoder.decode(type, from: data)
     }
 
-    static func save<T: Encodable>(_ value: T, to name: String) {
+    func save<T: Encodable>(_ value: T, to name: String) {
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
         encoder.outputFormatting = [.prettyPrinted]
@@ -27,10 +28,26 @@ enum AppFolder {
     }
 }
 
+/// Les réglages de l'app, chaque clé précédée du préfixe de l'hôte.
+struct PrefixedDefaults {
+    let prefix: String
+    private var store: UserDefaults { .standard }
+
+    func register(defaults: [String: Any]) {
+        store.register(defaults: Dictionary(uniqueKeysWithValues: defaults.map { (prefix + $0.key, $0.value) }))
+    }
+    func object(forKey key: String) -> Any? { store.object(forKey: prefix + key) }
+    func string(forKey key: String) -> String? { store.string(forKey: prefix + key) }
+    func bool(forKey key: String) -> Bool { store.bool(forKey: prefix + key) }
+    func data(forKey key: String) -> Data? { store.data(forKey: prefix + key) }
+    func array(forKey key: String) -> [Any]? { store.array(forKey: prefix + key) }
+    func set(_ value: Any?, forKey key: String) { store.set(value, forKey: prefix + key) }
+}
+
 // MARK: - Historique
 
-struct HistoryItem: Codable, Identifiable, Hashable {
-    var id = UUID()
+package struct HistoryItem: Codable, Identifiable, Hashable {
+    package var id = UUID()
     var date = Date()
     var text: String
     var raw: String
@@ -42,10 +59,10 @@ struct HistoryItem: Codable, Identifiable, Hashable {
     var kind: String = "dictation"
 }
 
-enum HistoryRetention: Int, CaseIterable, Identifiable {
+package enum HistoryRetention: Int, CaseIterable, Identifiable {
     case never = 0, day = 1, week = 7, month = 30, forever = -1
 
-    var id: Int { rawValue }
+    package var id: Int { rawValue }
 
     var title: String {
         switch self {
@@ -60,23 +77,27 @@ enum HistoryRetention: Int, CaseIterable, Identifiable {
 
 @MainActor
 @Observable
-final class HistoryStore {
-    private(set) var items: [HistoryItem] = []
+package final class HistoryStore {
+    package private(set) var items: [HistoryItem] = []
     private let file = "history.json"
+    private let folder: DictationFolder
+    private let defaults: PrefixedDefaults
 
-    init() {
-        items = AppFolder.load([HistoryItem].self, from: file) ?? []
+    init(folder: DictationFolder, defaults: PrefixedDefaults) {
+        self.folder = folder
+        self.defaults = defaults
+        items = folder.load([HistoryItem].self, from: file) ?? []
         prune()
     }
 
     var retention: HistoryRetention {
         get {
             access(keyPath: \.items)
-            let raw = UserDefaults.standard.object(forKey: SettingsKey.historyRetention) as? Int
+            let raw = defaults.object(forKey: SettingsKey.historyRetention) as? Int
             return raw.flatMap(HistoryRetention.init) ?? .month
         }
         set {
-            UserDefaults.standard.set(newValue.rawValue, forKey: SettingsKey.historyRetention)
+            defaults.set(newValue.rawValue, forKey: SettingsKey.historyRetention)
             prune()
         }
     }
@@ -116,7 +137,7 @@ final class HistoryStore {
     }
 
     private func save() {
-        AppFolder.save(items, to: file)
+        folder.save(items, to: file)
     }
 }
 
@@ -124,14 +145,16 @@ final class HistoryStore {
 
 @MainActor
 @Observable
-final class DictionaryStore {
+package final class DictionaryStore {
     var entries: [DictionaryEntry] = [] {
-        didSet { AppFolder.save(entries, to: file) }
+        didSet { folder.save(entries, to: file) }
     }
     private let file = "dictionary.json"
+    private let folder: DictationFolder
 
-    init() {
-        entries = AppFolder.load([DictionaryEntry].self, from: file) ?? []
+    init(folder: DictationFolder) {
+        self.folder = folder
+        entries = folder.load([DictionaryEntry].self, from: file) ?? []
     }
 
     /// Importe un fichier texte: une entrée par ligne, « entendu = écrit » ou « entendu<TAB>écrit ».
@@ -198,16 +221,17 @@ enum LearningMode: String, CaseIterable, Identifiable {
 
 @MainActor
 @Observable
-final class LearningStore {
+package final class LearningStore {
     /// Vues avant de devenir une proposition (ou d'entrer seules au dictionnaire).
     static let threshold = 2
-    /// Sans choix de l'utilisateur, murmure propose les deux premières semaines, puis ajoute seul.
+    /// Sans choix de l'utilisateur, l'app propose les deux premières semaines, puis ajoute seul.
     static let proposalPeriod: TimeInterval = 14 * 86_400
 
     private(set) var candidates: [LearnedCandidate] = []
     private(set) var ignored: [LearnedPair] = []
     private let file = "learning.json"
-    private let defaults = UserDefaults.standard
+    private let folder: DictationFolder
+    private let defaults: PrefixedDefaults
     private var revision = 0
 
     private struct Saved: Codable {
@@ -215,8 +239,10 @@ final class LearningStore {
         var ignored: [LearnedPair]
     }
 
-    init() {
-        let saved = AppFolder.load(Saved.self, from: file)
+    init(folder: DictationFolder, defaults: PrefixedDefaults) {
+        self.folder = folder
+        self.defaults = defaults
+        let saved = folder.load(Saved.self, from: file)
         candidates = saved?.candidates ?? []
         ignored = saved?.ignored ?? []
         if defaults.object(forKey: SettingsKey.learningSince) == nil {
@@ -284,7 +310,7 @@ final class LearningStore {
     }
 
     private func save() {
-        AppFolder.save(Saved(candidates: candidates, ignored: ignored), to: file)
+        folder.save(Saved(candidates: candidates, ignored: ignored), to: file)
     }
 }
 
@@ -311,12 +337,14 @@ struct Stats: Codable {
 
 @MainActor
 @Observable
-final class StatsStore {
+package final class StatsStore {
     private(set) var stats: Stats
     private let file = "stats.json"
+    private let folder: DictationFolder
 
-    init() {
-        stats = AppFolder.load(Stats.self, from: file) ?? Stats()
+    init(folder: DictationFolder) {
+        self.folder = folder
+        stats = folder.load(Stats.self, from: file) ?? Stats()
     }
 
     func record(words: Int, audioSeconds: Double, latency: Double) {
@@ -324,12 +352,12 @@ final class StatsStore {
         stats.words += words
         stats.audioSeconds += audioSeconds
         stats.latencySeconds += latency
-        AppFolder.save(stats, to: file)
+        folder.save(stats, to: file)
     }
 
     func reset() {
         stats = Stats()
-        AppFolder.save(stats, to: file)
+        folder.save(stats, to: file)
     }
 }
 
@@ -345,22 +373,24 @@ struct AppMode: Codable, Identifiable, Hashable {
 
 @MainActor
 @Observable
-final class AppModeStore {
+package final class AppModeStore {
     var modes: [AppMode] = [] {
-        didSet { AppFolder.save(modes, to: file) }
+        didSet { folder.save(modes, to: file) }
     }
     private let file = "app-modes.json"
+    private let folder: DictationFolder
 
     /// Modes de départ, modifiables dans Réglages > Nettoyage.
-    static let defaults: [AppMode] = [
+    static let initialModes: [AppMode] = [
         AppMode(bundleID: "com.apple.mail", name: "Mail", style: .formal),
         AppMode(bundleID: "com.tinyspeck.slackmacgap", name: "Slack", style: .casual),
         AppMode(bundleID: "com.apple.Terminal", name: "Terminal", style: .raw),
         AppMode(bundleID: "com.anthropic.claudefordesktop", name: "Claude", style: .raw),
     ]
 
-    init() {
-        modes = AppFolder.load([AppMode].self, from: file) ?? Self.defaults
+    init(folder: DictationFolder) {
+        self.folder = folder
+        modes = folder.load([AppMode].self, from: file) ?? Self.initialModes
     }
 
     func style(for bundleID: String?) -> CleanupStyle? {

@@ -36,10 +36,9 @@ final class PaletteModel {
     var edited = ""
     /// Message passager du bas de la palette.
     var notice: String?
-    @ObservationIgnored unowned let state: AppState
-    @ObservationIgnored var openSettings: (() -> Void)?
+    @ObservationIgnored unowned let state: DictationCenter
 
-    init(state: AppState) {
+    init(state: DictationCenter) {
         self.state = state
     }
 
@@ -47,9 +46,10 @@ final class PaletteModel {
         let query = query.trimmingCharacters(in: .whitespaces)
         let commands = commands.filter { query.isEmpty || $0.title.localizedStandardContains(query) }
         let history = state.history.search(query).prefix(query.isEmpty ? 6 : 30)
-        // Sans recherche: les dictées récentes d'abord. Avec: les commandes qui correspondent d'abord.
+        // Sans recherche: « Recoller », les dictées récentes, puis les autres commandes. Avec: les commandes qui correspondent d'abord.
         return query.isEmpty
-            ? history.map(PaletteRow.history) + commands.map(PaletteRow.command)
+            ? commands.prefix(pasteLast == nil ? 0 : 1).map(PaletteRow.command) + history.map(PaletteRow.history)
+                + commands.dropFirst(pasteLast == nil ? 0 : 1).map(PaletteRow.command)
             : commands.map(PaletteRow.command) + history.map(PaletteRow.history)
     }
 
@@ -89,8 +89,15 @@ final class PaletteModel {
         }
     }
 
+    private var pasteLast: PaletteCommand? {
+        guard state.lastText != nil else { return nil }
+        return PaletteCommand(id: "paste", title: tr("Recoller la dernière dictée", "Paste Last Dictation Again"), symbol: "arrow.turn.down.left") { [weak self] in
+            self?.state.pasteLast()
+        }
+    }
+
     private var commands: [PaletteCommand] {
-        var list: [PaletteCommand] = []
+        var list = [pasteLast].compactMap { $0 }
         if state.lastAudio != nil {
             list.append(PaletteCommand(id: "retry", title: tr("Réessayer la dernière dictée", "Retry Last Dictation"), symbol: "arrow.clockwise") { [weak self] in
                 self?.state.retryLast()
@@ -98,10 +105,10 @@ final class PaletteModel {
         }
         list += [
             PaletteCommand(id: "settings", title: tr("Ouvrir les réglages", "Open Settings"), symbol: "gearshape") { [weak self] in
-                self?.openSettings?()
+                self?.state.host.openSettings()
             },
             PaletteCommand(
-                id: "pause", title: state.isPaused ? tr("Reprendre murmure", "Resume murmure") : tr("Mettre murmure en pause", "Pause murmure"),
+                id: "pause", title: state.isPaused ? tr("Reprendre la dictée", "Resume Dictation") : tr("Mettre la dictée en pause", "Pause Dictation"),
                 symbol: state.isPaused ? "play" : "pause"
             ) { [weak self] in
                 self?.state.isPaused.toggle()
@@ -128,14 +135,14 @@ final class PaletteModel {
     }
 }
 
-/// Palette flottante au look Spotlight: recherche dans l'historique et commandes rapides.
+/// Palette noire flottante: recherche dans l'historique et commandes rapides.
 @MainActor
 final class PaletteWindowController: NSObject, NSWindowDelegate {
     private let panel: KeyPanel
     private let model: PaletteModel
     private var monitor: Any?
 
-    init(state: AppState) {
+    init(state: DictationCenter) {
         model = PaletteModel(state: state)
         panel = KeyPanel(
             contentRect: CGRect(x: 0, y: 0, width: PaletteView.windowSize.width, height: PaletteView.windowSize.height),
@@ -157,23 +164,6 @@ final class PaletteWindowController: NSObject, NSWindowDelegate {
         panel.contentView = NSHostingView(rootView: PaletteView(model: model, activate: { [weak self] row in
             self?.activate(row, pasteInstead: true)
         }))
-        model.openSettings = { [weak self] in
-            self?.hide()
-            Self.openSettingsWindow()
-        }
-    }
-
-    /// Ouvre la fenêtre Settings de SwiftUI hors d'une vue SwiftUI. `showSettingsWindow:` ne répond plus
-    /// depuis macOS 14: on déclenche plutôt l'élément « Réglages… » (Cmd+,) du menu d'app que SwiftUI
-    /// crée pour la scène Settings, même en mode accessoire.
-    static func openSettingsWindow() {
-        NSApp.activate(ignoringOtherApps: true)
-        if let menu = NSApp.mainMenu?.items.first?.submenu,
-           let index = menu.items.firstIndex(where: { $0.keyEquivalent == "," && $0.keyEquivalentModifierMask == .command }) {
-            menu.performActionForItem(at: index)
-        } else {
-            NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)
-        }
     }
 
     var isVisible: Bool { panel.isVisible }
@@ -182,7 +172,7 @@ final class PaletteWindowController: NSObject, NSWindowDelegate {
         isVisible ? hide() : show()
     }
 
-    func show() {
+    func show(correcting item: HistoryItem? = nil) {
         model.query = ""
         model.selection = 0
         model.correcting = nil
@@ -193,6 +183,7 @@ final class PaletteWindowController: NSObject, NSWindowDelegate {
                 x: frame.midX - panel.frame.width / 2,
                 y: frame.maxY - panel.frame.height - frame.height * 0.16))
         }
+        if let item { model.startCorrection(item) }
         panel.makeKeyAndOrderFront(nil)
         installMonitor()
     }
@@ -253,7 +244,7 @@ final class PaletteWindowController: NSObject, NSWindowDelegate {
         case .history(let item):
             hide()
             if pasteInstead {
-                // La palette n'active pas Murmure: l'app d'avant a gardé le focus.
+                // La palette n'active pas l'app: l'app d'avant a gardé le focus.
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
                     TextInserter.paste(item.text)
                 }

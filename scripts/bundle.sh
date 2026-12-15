@@ -5,11 +5,13 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 CONFIG="${1:-release}"
-APP="build/Murmure.app"
+# APP=build/essai/Murmure.app scripts/bundle.sh: à côté de la version de tous les jours.
+APP="${APP:-build/Murmure.app}"
 # Assemblé à côté, puis mis en place seulement une fois signé: une signature ratée ne doit
 # jamais laisser une app signée ad hoc à la place de la bonne (macOS retirerait alors
 # Accessibilité et Micro au prochain lancement, même s'ils restent cochés dans Réglages).
 STAGE="build/.Murmure-stage.app"
+mkdir -p "$(dirname "$APP")"
 
 # Sans Xcode, le SDK macOS 27 ne compile pas SwiftUI (@State y est une macro dont le
 # plugin n'est livré qu'avec Xcode). On compile alors avec les outils en ligne de commande

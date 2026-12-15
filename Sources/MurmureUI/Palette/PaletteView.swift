@@ -1,7 +1,8 @@
+import IslandKit
 import MurmureKit
 import SwiftUI
 
-/// Le contenu de la palette: champ de recherche et résultats, sur verre.
+/// Le contenu de la palette, noire comme l'île: champ de recherche, résultats, rappel des touches.
 struct PaletteView: View {
     @Bindable var model: PaletteModel
     let activate: (PaletteRow) -> Void
@@ -9,60 +10,65 @@ struct PaletteView: View {
 
     enum Field { case search, edited }
 
-    /// Marge transparente autour du verre: assez large pour que l'ombre ne soit pas coupée.
+    /// Marge transparente autour: assez large pour que l'ombre ne soit pas coupée.
     static let margin: CGFloat = 48
-    /// Le verre garde 660 × 440 au plus; la fenêtre ajoute la marge tout autour.
-    static let windowSize = CGSize(width: 660 + 2 * margin, height: 440 + 2 * margin)
+    static let width: CGFloat = 660
+    static let windowSize = CGSize(width: width + 2 * margin, height: 460 + 2 * margin)
 
     var body: some View {
         VStack(spacing: 0) {
             VStack(spacing: 0) {
                 searchField
                 if let item = model.correcting {
-                    Divider().padding(.horizontal, 16)
+                    separator
                     correctionForm(item)
                 } else if !model.rows.isEmpty {
-                    Divider().padding(.horizontal, 16)
+                    separator
                     results
                 }
                 footer
             }
-            .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
-            .shadow(color: .black.opacity(0.22), radius: 16, y: 6)
+            .background(.black, in: RoundedRectangle(cornerRadius: 34, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: 34, style: .continuous))
+            .shadow(color: .black.opacity(0.45), radius: 20, y: 10)
             Spacer(minLength: 0)
         }
         .padding(Self.margin)
         .frame(width: Self.windowSize.width, height: Self.windowSize.height, alignment: .top)
+        .environment(\.colorScheme, .dark)
         .onAppear { focus = .search }
         .onChange(of: model.correcting?.id) { _, id in
             focus = id == nil ? .search : .edited
         }
     }
 
-    /// « Corriger… »: l'utilisateur corrige les mots dans le texte; chaque mot changé devient
-    /// une correction du dictionnaire.
+    private var separator: some View {
+        Rectangle().fill(Color(white: 0.13)).frame(height: 1).padding(.horizontal, 22)
+    }
+
+    /// « Corriger »: on retouche le texte; chaque mot changé devient une correction du dictionnaire.
     private func correctionForm(_ item: HistoryItem) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(tr("Corriger partout", "Fix Everywhere"))
-                .font(.headline)
+                .font(.system(size: 13, weight: .semibold))
             TextEditor(text: $model.edited)
-                .font(.body)
+                .font(.system(size: 14))
                 .scrollContentBackground(.hidden)
                 .padding(8)
-                .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 8))
+                .background(IslandColor.hover, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 .frame(height: 140)
                 .focused($focus, equals: .edited)
             let pairs = model.pendingPairs
             if pairs.isEmpty {
                 Text(tr("Corrige les mots mal transcrits directement dans le texte.", "Fix the misheard words right in the text."))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(IslandColor.secondary)
             } else {
                 VStack(alignment: .leading, spacing: 4) {
                     ForEach(pairs, id: \.self) { pair in
                         HStack(spacing: 8) {
-                            Text(pair.heard).foregroundStyle(.secondary)
-                            Image(systemName: "arrow.right").foregroundStyle(.secondary)
-                            Text(pair.written).fontWeight(.medium)
+                            Text(pair.heard).foregroundStyle(IslandColor.secondary)
+                            Image(systemName: "arrow.right").foregroundStyle(IslandColor.secondary)
+                            Text(pair.written).fontWeight(.semibold)
                         }
                     }
                 }
@@ -70,25 +76,38 @@ struct PaletteView: View {
             Text(tr(
                 "Vaut dès la prochaine dictée. Les dictées passées ne changent pas.",
                 "Applies from the next dictation. Past dictations stay as they are."))
-                .font(.caption)
-                .foregroundStyle(.secondary)
+                .font(.system(size: 11))
+                .foregroundStyle(IslandColor.secondary)
         }
-        .padding(20)
+        .font(.system(size: 13))
+        .foregroundStyle(.white)
+        .padding(.horizontal, 22)
+        .padding(.vertical, 16)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var searchField: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 14) {
             Image(systemName: "waveform")
-                .font(.system(size: 22, weight: .medium))
-                .foregroundStyle(.secondary)
-            TextField(tr("Chercher une dictée ou une commande", "Search dictations or commands"), text: $model.query)
+                .font(.system(size: 20, weight: .medium))
+                .foregroundStyle(IslandColor.secondary)
+                .frame(width: 24)
+            TextField("", text: $model.query)
                 .textFieldStyle(.plain)
-                .font(.system(size: 24, weight: .regular))
+                .foregroundStyle(.white)
                 .focused($focus, equals: .search)
+                // Le texte d'invite de macOS est trop clair sur le noir.
+                .background(alignment: .leading) {
+                    if model.query.isEmpty {
+                        Text(tr("Chercher une dictée ou une commande", "Search dictations or commands"))
+                            .foregroundStyle(Color(white: 0.35))
+                    }
+                }
+                .font(.system(size: 22))
+                .accessibilityLabel(tr("Chercher une dictée ou une commande", "Search dictations or commands"))
         }
-        .padding(.horizontal, 20)
-        .frame(height: 60)
+        .padding(.horizontal, 22)
+        .frame(height: 62)
     }
 
     private var results: some View {
@@ -96,18 +115,18 @@ struct PaletteView: View {
             ScrollView {
                 LazyVStack(spacing: 2) {
                     ForEach(Array(model.rows.enumerated()), id: \.element.id) { index, row in
-                        PaletteRowView(row: row, selected: index == model.selection) { item in
-                            model.startCorrection(item)
-                        }
+                        PaletteRowView(row: row, selected: index == model.selection) { model.startCorrection($0) }
                             .id(index)
                             .contentShape(Rectangle())
                             .onTapGesture { activate(row) }
                             .onHover { if $0 { model.selection = index } }
                     }
                 }
-                .padding(8)
+                .padding(10)
             }
-            .frame(maxHeight: 330)
+            .scrollIndicators(.never)
+            .frame(maxHeight: 350)
+            .fixedSize(horizontal: false, vertical: true)
             .onChange(of: model.selection) { _, selection in
                 proxy.scrollTo(selection)
             }
@@ -115,12 +134,12 @@ struct PaletteView: View {
     }
 
     private var footer: some View {
-        HStack(spacing: 14) {
+        HStack(spacing: 15) {
             if model.correcting != nil {
                 Text(tr("↩ Ajouter au dictionnaire", "↩ Add to Dictionary"))
                 Text(tr("esc Retour", "esc Back"))
             } else if let notice = model.notice {
-                Text(notice)
+                Text(notice).lineLimit(1)
             } else {
                 Text(tr("↩ Coller", "↩ Paste"))
                 Text(tr("⌘↩ Copier", "⌘↩ Copy"))
@@ -130,12 +149,13 @@ struct PaletteView: View {
                 Text(tr("esc Fermer", "esc Close"))
             }
             Spacer()
-            Text("murmure")
+            Text(model.state.host.appName)
         }
-        .font(.caption)
-        .foregroundStyle(.tertiary)
-        .padding(.horizontal, 20)
-        .padding(.vertical, 8)
+        .font(.system(size: 11, weight: .medium))
+        .foregroundStyle(Color(white: 0.45))
+        .padding(.horizontal, 22)
+        .padding(.top, 8)
+        .padding(.bottom, 15)
     }
 }
 
@@ -147,30 +167,31 @@ struct PaletteRowView: View {
     var body: some View {
         HStack(spacing: 12) {
             Image(systemName: symbol)
-                .font(.system(size: 15))
+                .font(.system(size: 14, weight: .medium))
                 .frame(width: 24)
-                .foregroundStyle(.secondary)
-            VStack(alignment: .leading, spacing: 2) {
+                .foregroundStyle(IslandColor.secondary)
+            VStack(alignment: .leading, spacing: 1) {
                 Text(title)
-                    .lineLimit(2)
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundStyle(.white)
+                    .lineLimit(1)
                 if let subtitle {
                     Text(subtitle)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .font(.system(size: 11))
+                        .foregroundStyle(IslandColor.secondary)
                 }
             }
             Spacer(minLength: 0)
             if selected, case .history(let item) = row {
-                Button(tr("Corriger…", "Fix…")) { correct(item) }
-                    .buttonStyle(.borderless)
-                    .font(.caption)
+                Button(tr("Corriger", "Fix")) { correct(item) }
+                    .buttonStyle(.plain)
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(IslandColor.secondary)
             }
         }
         .padding(.horizontal, 12)
-        .padding(.vertical, 8)
-        .background(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(selected ? AnyShapeStyle(.selection) : AnyShapeStyle(.clear)))
+        .frame(height: subtitle == nil ? 38 : 48)
+        .background(selected ? IslandColor.selected : .clear, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 
     private var symbol: String {
@@ -188,7 +209,7 @@ struct PaletteRowView: View {
     private var title: String {
         switch row {
         case .command(let command): command.title
-        case .history(let item): item.text
+        case .history(let item): item.text.replacingOccurrences(of: "\n", with: " ")
         }
     }
 

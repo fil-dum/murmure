@@ -1,5 +1,6 @@
 import AppKit
 import MurmureKit
+import MurmureUI
 import SwiftUI
 
 @MainActor
@@ -77,14 +78,14 @@ struct OnboardingView: View {
             .padding(16)
         }
         .frame(width: 520, height: 480)
-        .onAppear { state.permissions.startPolling() }
-        .onDisappear { state.permissions.stopPolling() }
+        .onAppear { state.center.permissions.startPolling() }
+        .onDisappear { state.center.permissions.stopPolling() }
     }
 
     private var canContinue: Bool {
         switch step {
-        case 1: state.permissions.allGranted
-        case 2: state.engineStatus == .ready
+        case 1: state.center.permissions.allGranted
+        case 2: state.center.engineStatus == .ready
         default: true
         }
     }
@@ -119,8 +120,8 @@ struct OnboardingView: View {
                 .foregroundStyle(.secondary)
             ForEach(PermissionKind.allCases) { kind in
                 GroupBox {
-                    PermissionRow(kind: kind, status: state.permissions.status(kind)) {
-                        state.permissions.request(kind)
+                    PermissionRow(kind: kind, status: state.center.permissions.status(kind)) {
+                        state.center.permissions.request(kind)
                     }
                     .padding(6)
                 }
@@ -133,11 +134,11 @@ struct OnboardingView: View {
         VStack(alignment: .leading, spacing: 16) {
             Text(tr("Le modèle de transcription", "The Transcription Model"))
                 .font(.title.bold())
-            Text(tr("murmure télécharge une fois le modèle (\(state.engine.title)), puis fonctionne hors ligne.", "murmure downloads the model once (\(state.engine.title)), then works offline."))
+            Text(tr("murmure télécharge une fois le modèle (\(state.center.engine.title)), puis fonctionne hors ligne.", "murmure downloads the model once (\(state.center.engine.title)), then works offline."))
                 .foregroundStyle(.secondary)
             GroupBox {
                 HStack {
-                    switch state.engineStatus {
+                    switch state.center.engineStatus {
                     case .loading:
                         ProgressView().controlSize(.small)
                         Text(tr("Téléchargement et chargement en cours…", "Downloading and loading…"))
@@ -164,7 +165,7 @@ struct OnboardingView: View {
         VStack(alignment: .leading, spacing: 16) {
             Text(tr("Essaie", "Try It"))
                 .font(.title.bold())
-            let keys = state.triggers.map(\.title).joined(separator: tr(" ou ", " or "))
+            let keys = state.center.triggers.map(\.title).joined(separator: tr(" ou ", " or "))
             Text(LocalizedStringKey(tr(
                 "Clique dans la zone, tiens **\(keys)**, dis une phrase, puis relâche.",
                 "Click in the box, hold **\(keys)**, say a sentence, then release.")))
@@ -179,7 +180,7 @@ struct OnboardingView: View {
             VStack(alignment: .leading, spacing: 6) {
                 Label(tr("Deux tapes rapides: mode mains libres.", "Double-tap: hands-free mode."), systemImage: "lock")
                 Label(tr("Échap: annuler la dictée.", "Esc: cancel dictation."), systemImage: "escape")
-                if let combo = state.paletteCombo {
+                if let combo = state.center.paletteCombo {
                     Label(tr("\(combo.display): historique et commandes.", "\(combo.display): history and commands."), systemImage: "magnifyingglass")
                 }
             }
