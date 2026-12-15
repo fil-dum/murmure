@@ -72,7 +72,11 @@ public struct KeyCombo: Codable, Hashable, Sendable {
         if modifiers & CGEventFlags.maskAlternate.rawValue != 0 { text += "⌥" }
         if modifiers & CGEventFlags.maskShift.rawValue != 0 { text += "⇧" }
         if modifiers & CGEventFlags.maskCommand.rawValue != 0 { text += "⌘" }
-        return text + keyLabel
+        // Le nom retenu peut venir d'une autre langue.
+        let names: [UInt16: String] = [
+            49: tr("Espace", "Space"), 36: tr("Retour", "Return"), 51: tr("Suppr", "Delete"),
+        ]
+        return text + (names[keyCode] ?? keyLabel)
     }
 }
 
