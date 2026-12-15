@@ -33,6 +33,12 @@ public final class AudioRecorder: @unchecked Sendable {
 
     public var isRunning: Bool { running }
 
+    /// Rend le micro au système, quand la dictée est désactivée.
+    public func release() {
+        stop()
+        teardown()
+    }
+
     /// Prépare le micro d'avance sans l'allumer: à l'appui sur la touche, il ne reste
     /// qu'à démarrer le matériel.
     public func prepare() {

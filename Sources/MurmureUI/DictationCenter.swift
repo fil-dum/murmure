@@ -128,6 +128,9 @@ public final class DictationCenter {
     @ObservationIgnored weak var island: IslandModel?
     package private(set) var isRunning = false
     @ObservationIgnored private var didPauseMusic = false
+    @ObservationIgnored private var fileTask: Task<Void, Never>?
+    /// Change à chaque démarrage et arrêt: une ancienne boucle d'observation s'éteint d'elle-même.
+    @ObservationIgnored private var session = 0
     /// Prévenu quand les réglages enregistrent une touche, pour que l'app hôte se taise aussi.
     @ObservationIgnored public var onRecordingKey: ((Bool) -> Void)?
     @ObservationIgnored private var engineLoad: Task<Void, Never>?
@@ -169,6 +172,7 @@ public final class DictationCenter {
     public func start(in island: IslandModel) {
         guard !isRunning else { return }
         isRunning = true
+        session += 1
         self.island = island
         dictation.isEnabled = true
         applyMicrophone()
@@ -204,13 +208,16 @@ public final class DictationCenter {
         startHotkeyWhenAllowed()
         loadEngine()
         if permissions.microphone == .granted { recorder.prepare() }
-        followPhase()
+        followPhase(session)
     }
 
     /// Arrête tout: touches, micro, palette, île. Le modèle de transcription quitte la mémoire.
     public func stop() {
         guard isRunning else { return }
         isRunning = false
+        session += 1
+        fileTask?.cancel()
+        fileTask = nil
         dictation.cancel()
         dictation.isEnabled = false
         dictation.preview(.idle)
@@ -223,14 +230,19 @@ public final class DictationCenter {
         engineLoad?.cancel()
         dictation.transcriber = nil
         engineStatus = .loading
+        recorder.release()
+        lastAudio = nil
+        isTranscribingFile = false
+        wasCopied = false
+        translating = false
         island?.remove(Self.activityID)
     }
 
     /// Le panneau de l'île montre la dictée tant qu'elle n'est pas finie.
-    private func followPhase() {
-        guard isRunning else { return }
+    private func followPhase(_ session: Int) {
+        guard isRunning, session == self.session else { return }
         let activity = withObservationTracking { self.activity } onChange: { [weak self] in
-            DispatchQueue.main.async { MainActor.assumeIsolated { self?.followPhase() } }
+            DispatchQueue.main.async { MainActor.assumeIsolated { self?.followPhase(session) } }
         }
         if let activity { island?.set(activity) } else { island?.remove(Self.activityID) }
     }
@@ -238,12 +250,20 @@ public final class DictationCenter {
     // MARK: - Dictée
 
     private func keyEvent(_ event: HotkeyMonitor.Event, translate: Bool) {
-        if event == .down, !dictation.phase.isListening {
+        if event == .down, dictation.isEnabled, canStart {
             translating = translate
             isTranscribingFile = false
             wasCopied = false
         }
         dictation.handle(event)
+    }
+
+    /// Vrai quand une touche lancerait une dictée: ni écoute, ni traitement en cours.
+    private var canStart: Bool {
+        switch dictation.phase {
+        case .idle, .done, .failed: true
+        default: false
+        }
     }
 
     /// Au début de l'écoute: fige le contexte et prépare la suite.
@@ -344,8 +364,7 @@ public final class DictationCenter {
             didPauseMusic = false
             host.resumeMusic?()
         }
-        applyMicrophone()
-        recorder.prepare()
+        prepareMicrophone()
     }
 
     /// Tâche du modèle de langage pour cette dictée; nil = règles seulement.
@@ -403,17 +422,20 @@ public final class DictationCenter {
     }
 
     /// Transcrit un fichier audio déposé sur l'île; le texte va au presse-papiers et à l'historique.
-    public func transcribeFile(_ url: URL) {
-        guard dictation.phase == .idle else { return }
+    /// Faux quand une dictée ou un autre fichier est en cours.
+    @discardableResult
+    public func transcribeFile(_ url: URL) -> Bool {
+        guard isRunning, canStart else { return false }
         isTranscribingFile = true
         wasCopied = true
         guard let transcriber = dictation.transcriber else {
             finishPreview(.failed(tr("Modèle pas encore chargé", "Model not loaded yet")))
-            return
+            return true
         }
         dictation.preview(.processing)
+        let session = session
         let rules = RuleCleaner(dictionary: dictionary.entries, approximate: approximateMatching)
-        Task {
+        fileTask = Task {
             do {
                 let clock = ContinuousClock()
                 let start = clock.now
@@ -421,6 +443,7 @@ public final class DictationCenter {
                 let raw = HallucinationGuard.filter(
                     try await transcriber.transcribe(samples),
                     audioSeconds: Double(samples.count) / AudioConstants.sampleRate)
+                guard session == self.session else { return }
                 let text = rules.clean(raw)
                 guard !text.isEmpty else {
                     self.finishPreview(.failed(tr("Rien entendu", "Nothing heard")))
@@ -435,9 +458,11 @@ public final class DictationCenter {
                     totalSeconds: Double(elapsed.components.seconds), kind: "file"))
                 self.finishPreview(.done(tr("Copié", "Copied")))
             } catch {
+                guard session == self.session else { return }
                 self.finishPreview(.failed(tr("Fichier illisible", "Unreadable file")))
             }
         }
+        return true
     }
 
     private func finishPreview(_ phase: DictationController.Phase) {
@@ -599,8 +624,7 @@ public final class DictationCenter {
         set {
             defaults.set(newValue, forKey: SettingsKey.microphoneUID)
             changed()
-            applyMicrophone()
-            recorder.prepare()
+            prepareMicrophone()
         }
     }
 
@@ -610,8 +634,7 @@ public final class DictationCenter {
         set {
             defaults.set(newValue, forKey: SettingsKey.avoidBluetoothMic)
             changed()
-            applyMicrophone()
-            recorder.prepare()
+            prepareMicrophone()
         }
     }
 
@@ -619,6 +642,12 @@ public final class DictationCenter {
     private func applyMicrophone() {
         recorder.deviceUID = defaults.string(forKey: SettingsKey.microphoneUID)
             ?? AudioDevices.preferredInputUID(avoidingBluetooth: defaults.bool(forKey: SettingsKey.avoidBluetoothMic))
+    }
+
+    /// Le micro reste prêt entre deux dictées, seulement pendant que la dictée tourne.
+    private func prepareMicrophone() {
+        applyMicrophone()
+        if isRunning { recorder.prepare() }
     }
 
     /// Nom du micro qui servira à la prochaine dictée.

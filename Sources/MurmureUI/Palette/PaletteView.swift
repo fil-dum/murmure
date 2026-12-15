@@ -113,10 +113,12 @@ struct PaletteView: View {
     private var results: some View {
         ScrollViewReader { proxy in
             ScrollView {
-                LazyVStack(spacing: 2) {
+                // Pas de LazyVStack ni d'identité par position: la liste gardait les rangées d'avant
+                // quand on tapait une recherche.
+                VStack(spacing: 2) {
                     ForEach(Array(model.rows.enumerated()), id: \.element.id) { index, row in
                         PaletteRowView(row: row, selected: index == model.selection) { model.startCorrection($0) }
-                            .id(index)
+                            .id(row.id)
                             .contentShape(Rectangle())
                             .onTapGesture { activate(row) }
                             .onHover { if $0 { model.selection = index } }
@@ -128,7 +130,7 @@ struct PaletteView: View {
             .frame(maxHeight: 350)
             .fixedSize(horizontal: false, vertical: true)
             .onChange(of: model.selection) { _, selection in
-                proxy.scrollTo(selection)
+                if model.rows.indices.contains(selection) { proxy.scrollTo(model.rows[selection].id) }
             }
         }
     }

@@ -28,14 +28,19 @@ public enum MurmureData {
         let flag = prefix + "importedFromMurmure", manager = FileManager.default
         // Pas de Murmure sur ce Mac: on regardera de nouveau, il peut y arriver plus tard.
         guard !defaults.bool(forKey: flag), manager.fileExists(atPath: source.path) || !settings.isEmpty else { return }
-        defaults.set(true, forKey: flag)
-        try? manager.createDirectory(at: folder, withIntermediateDirectories: true)
-        for file in files {
-            let target = folder.appendingPathComponent(file)
-            if !manager.fileExists(atPath: target.path) {
-                try? manager.copyItem(at: source.appendingPathComponent(file), to: target)
+        do {
+            try manager.createDirectory(at: folder, withIntermediateDirectories: true)
+            for file in files {
+                let origin = source.appendingPathComponent(file), target = folder.appendingPathComponent(file)
+                guard manager.fileExists(atPath: origin.path), !manager.fileExists(atPath: target.path) else { continue }
+                try manager.copyItem(at: origin, to: target)
             }
+        } catch {
+            // Une copie ratée: on recommencera au prochain lancement.
+            log.error("Reprise de Murmure: \(error.localizedDescription, privacy: .public)")
+            return
         }
+        defaults.set(true, forKey: flag)
         for key in keys where defaults.object(forKey: prefix + key) == nil {
             if let value = settings[key] { defaults.set(value, forKey: prefix + key) }
         }

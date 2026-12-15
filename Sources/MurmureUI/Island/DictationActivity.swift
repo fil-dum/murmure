@@ -181,7 +181,7 @@ struct LastDictationPanel: View {
             HStack(spacing: 0) {
                 button("arrow.turn.down.left", tr("Recoller", "Paste")) { center.pasteLast() }
                 button("doc.on.doc", tr("Copier", "Copy")) { if let text = center.lastText { TextInserter.copy(text) } }
-                button("arrow.clockwise", tr("Réessayer", "Retry"), isEnabled: center.canRetry) { center.retryLast() }
+                button("arrow.clockwise", tr("Réessayer", "Retry"), isEnabled: center.canRetry && last?.kind != "file") { center.retryLast() }
                 button("pencil", tr("Corriger", "Fix")) { center.correctLast() }
                 button("clock", tr("Historique", "History")) { center.showHistory() }
             }

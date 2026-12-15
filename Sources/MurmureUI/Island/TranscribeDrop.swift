@@ -38,8 +38,8 @@ package final class TranscribeDrop: IslandDropTarget {
 
     package func islandDrop(_ files: [URL], at position: CGFloat) -> Bool {
         guard let file = files.first(where: DictationCenter.canTranscribe) else { return false }
-        center.transcribeFile(file)
-        return true
+        center.island?.closePanels()
+        return center.transcribeFile(file)
     }
 
     package func islandDropCancelled() {}

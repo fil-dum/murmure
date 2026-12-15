@@ -56,4 +56,28 @@ import Testing
         #expect(try history() == "[9]")
         #expect(defaults.integer(forKey: "d.translateKeyCode") == -1)
     }
+
+    /// Une copie ratée n'est pas comptée comme faite.
+    @Test func retriesAfterAFailedCopy() throws {
+        defer { defaults.removePersistentDomain(forName: suite) }
+        // Un fichier à la place du dossier d'arrivée.
+        try Data().write(to: target)
+        copy(["engine": "whisper"])
+        #expect(defaults.object(forKey: "d.engine") == nil)
+        try FileManager.default.removeItem(at: target)
+        copy(["engine": "whisper"])
+        #expect(try history() == "[1]")
+        #expect(defaults.string(forKey: "d.engine") == "whisper")
+    }
+
+    /// Un historique illisible est mis de côté, jamais perdu.
+    @MainActor @Test func keepsACopyOfADamagedFile() throws {
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let file = source.appendingPathComponent("history.json")
+        try Data("abîmé".utf8).write(to: file)
+        let store = HistoryStore(folder: DictationFolder(url: source), defaults: PrefixedDefaults(prefix: suite))
+        #expect(store.items.isEmpty)
+        #expect(try String(contentsOf: file, encoding: .utf8) == "abîmé")
+        #expect(try String(contentsOf: file.appendingPathExtension("bak"), encoding: .utf8) == "abîmé")
+    }
 }

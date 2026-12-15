@@ -16,7 +16,12 @@ struct DictationFolder {
         guard let data = try? Data(contentsOf: url.appendingPathComponent(name)) else { return nil }
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
-        return try? decoder.decode(type, from: data)
+        if let value = try? decoder.decode(type, from: data) { return value }
+        // Fichier abîmé: on en garde une copie avant que l'app écrive par-dessus.
+        let copy = url.appendingPathComponent(name + ".bak")
+        try? FileManager.default.removeItem(at: copy)
+        try? FileManager.default.copyItem(at: url.appendingPathComponent(name), to: copy)
+        return nil
     }
 
     func save<T: Encodable>(_ value: T, to name: String) {
@@ -125,7 +130,7 @@ package final class HistoryStore {
     }
 
     private func prune() {
-        let retention = retention
+        let retention = retention, count = items.count
         switch retention {
         case .forever: return
         case .never: items = []
@@ -133,7 +138,7 @@ package final class HistoryStore {
             let limit = Date().addingTimeInterval(-Double(retention.rawValue) * 86_400)
             items.removeAll { $0.date < limit }
         }
-        save()
+        if items.count != count { save() }
     }
 
     private func save() {
