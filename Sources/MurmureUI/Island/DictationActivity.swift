@@ -51,12 +51,10 @@ enum DictationLook: Equatable {
         var activity: IslandActivity
         switch self {
         case .listening(let voice):
+            // Toujours la même sorte de vue: sans ça, le micro disparaîtrait un instant au traitement.
+            let symbol = switch voice { case .plain: "mic.fill"; case .translated: "translate"; case .handsFree: "lock.fill" }
             activity = IslandActivity(id: DictationCenter.activityID) {
-                switch voice {
-                case .plain: LookSymbol("mic.fill")
-                case .translated: LookSymbol("translate")
-                case .handsFree: LookSymbol("lock.fill", size: 12)
-                }
+                LookSymbol(symbol, size: voice == .handsFree ? 12 : 13)
             } trailing: {
                 VoiceWave(level: level, showsBars: showsWaveform)
             }
