@@ -26,6 +26,7 @@ package enum SettingsKey {
     package static let pasteLastCombo = "pasteLastCombo"
     package static let paletteCombo = "paletteCombo"
     package static let notchWaveform = "notchWaveform"
+    package static let islandSize = "islandSize"
     package static let structureText = "structureText"
     package static let onboardingDone = "onboardingDone"
     package static let learnFromEdits = "learnFromEdits"
@@ -666,6 +667,12 @@ public final class DictationCenter {
     package var showsWaveform: Bool {
         get { value { defaults.bool(forKey: SettingsKey.notchWaveform) } }
         set { defaults.set(newValue, forKey: SettingsKey.notchWaveform); changed() }
+    }
+
+    /// Compacte par défaut.
+    package var islandSize: DictationIslandSize {
+        get { value { defaults.string(forKey: SettingsKey.islandSize).flatMap(DictationIslandSize.init) ?? .compact } }
+        set { defaults.set(newValue.rawValue, forKey: SettingsKey.islandSize); changed() }
     }
 
     // MARK: - Raccourcis

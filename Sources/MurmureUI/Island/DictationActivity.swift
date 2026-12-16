@@ -17,7 +17,7 @@ extension DictationCenter {
         }
         return look.activity(
             level: { [weak self] in CGFloat(self?.dictation.level ?? 0) }, showsWaveform: showsWaveform,
-            panel: history.items.isEmpty ? nil : panel)
+            isTall: islandSize == .standard, panel: history.items.isEmpty ? nil : panel)
     }
 
     /// La dernière dictée et ce qu'on peut en faire.
@@ -26,6 +26,14 @@ extension DictationCenter {
             if let self { LastDictationPanel(center: self) }
         }
     }
+}
+
+/// La taille de l'île pendant la dictée.
+package enum DictationIslandSize: String, CaseIterable {
+    /// De chaque côté de l'encoche.
+    case compact
+    /// Plus grande: une rangée sous l'encoche, ou une pilule plus haute.
+    case standard
 }
 
 /// Un état de la dictée dans l'île (design approuvé par Félix le 2026-12-14).
@@ -39,28 +47,28 @@ enum DictationLook: Equatable {
     case failed(String)
 
     @MainActor
-    func activity(level: @escaping @MainActor () -> CGFloat, showsWaveform: Bool = true, panel: IslandPanel? = nil) -> IslandActivity {
+    func activity(level: @escaping @MainActor () -> CGFloat, showsWaveform: Bool = true, isTall: Bool = false, panel: IslandPanel? = nil) -> IslandActivity {
         var activity: IslandActivity
         switch self {
         case .listening(let voice):
             activity = IslandActivity(id: DictationCenter.activityID) {
                 switch voice {
-                case .plain: IslandSymbol("mic.fill", size: 13)
-                case .translated: IslandSymbol("translate", size: 13)
-                case .handsFree: IslandSymbol("lock.fill", size: 12).transition(.scale.combined(with: .opacity))
+                case .plain: LookSymbol("mic.fill")
+                case .translated: LookSymbol("translate")
+                case .handsFree: LookSymbol("lock.fill", size: 12)
                 }
             } trailing: {
                 VoiceWave(level: level, showsBars: showsWaveform)
             }
         case .processing(let isFile):
             activity = IslandActivity(id: DictationCenter.activityID) {
-                IslandSymbol(isFile ? "waveform" : "mic.fill", size: 13, color: IslandColor.secondary)
+                LookSymbol(isFile ? "waveform" : "mic.fill", color: IslandColor.secondary)
             } trailing: {
                 WaitingDots()
             }
         case .done(let translated):
             activity = IslandActivity(id: DictationCenter.activityID) {
-                IslandSymbol(translated ? "translate" : "mic.fill", size: 13)
+                LookSymbol(translated ? "translate" : "mic.fill")
             } trailing: {
                 CheckMark()
             }
@@ -69,22 +77,75 @@ enum DictationLook: Equatable {
         case .failed(let message):
             activity = Self.label(message, "exclamationmark.triangle.fill", IslandColor.lowPower)
         }
+        let keys = keys
+        activity.leadingKey = keys.leading
+        activity.trailingKey = keys.trailing
+        if isTall {
+            let label = label
+            activity.margins = { _ in (18, 18) }
+            activity.tallWidth = { geometry in
+                let text = label.map { Self.width($0, size: 14) } ?? 0
+                // Sur la pilule, le texte s'arrête avant l'espace au repos, qui reste vierge.
+                return geometry.isPill
+                    ? max(206, geometry.rest.width + 2 * (text + 18 + 3))
+                    : max(geometry.rest.width + 56, text + 2 * 18 + 16 + 24)
+            }
+        }
         activity.priority = 100
         activity.holdsNotices = true
         activity.panel = panel
         return activity
     }
 
+    /// Ce qui distingue un contenu du suivant, de chaque côté: le micro reste en place de l'écoute
+    /// au crochet, seul le côté droit change.
+    private var keys: (leading: String, trailing: String) {
+        switch self {
+        case .listening(.plain): ("mic", "onde")
+        case .listening(.translated): ("traduction", "onde")
+        case .listening(.handsFree): ("cadenas", "onde")
+        case .processing(let isFile): (isFile ? "fichier" : "mic", "points")
+        case .done(let translated): (translated ? "traduction" : "mic", "crochet")
+        case .copied: ("copié", "copié")
+        case .failed(let message): (message, "échec")
+        }
+    }
+
+    private var label: String? {
+        switch self {
+        case .copied: tr("Copié", "Copied")
+        case .failed(let message): message
+        default: nil
+        }
+    }
+
+    private static func width(_ text: String, size: CGFloat) -> CGFloat {
+        ceil((text as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: size, weight: .semibold)]).width)
+    }
+
     /// Un mot à gauche, collé à l'espace au repos; un symbole à droite.
     @MainActor
     private static func label(_ text: String, _ symbol: String, _ color: Color) -> IslandActivity {
-        let width = (text as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 12, weight: .semibold)]).width
-        return IslandActivity(id: DictationCenter.activityID, wings: .tight(ceil(width) + 19, 33)) {
+        IslandActivity(id: DictationCenter.activityID, wings: .tight(width(text, size: 12) + 19, 33)) {
             Text(text)
         } trailing: {
-            IslandSymbol(symbol, size: 12, color: color)
+            LookSymbol(symbol, size: 12, color: color)
         }
     }
+}
+
+/// Un symbole de la dictée, plus gros dans la grande taille.
+private struct LookSymbol: View {
+    let name: String, size: CGFloat, color: Color
+    @Environment(\.islandIsTall) private var isTall
+
+    init(_ name: String, size: CGFloat = 13, color: Color = .white) {
+        self.name = name
+        self.size = size
+        self.color = color
+    }
+
+    var body: some View { IslandSymbol(name, size: isTall ? size + 3 : size, color: color) }
 }
 
 /// L'onde de la voix: six barres blanches, le centre bouge plus que les bords.
@@ -92,18 +153,20 @@ struct VoiceWave: View {
     let level: @MainActor () -> CGFloat
     var showsBars = true
     private static let count = 6
+    @Environment(\.islandIsTall) private var isTall
 
     var body: some View {
         // Seulement pendant l'écoute: l'animation s'arrête avec la dictée.
         TimelineView(.animation(minimumInterval: 1 / 30)) { context in
             let time = context.date.timeIntervalSinceReferenceDate, level = min(1, max(0, level()))
             if showsBars {
-                HStack(spacing: 1.7) {
+                let scale: CGFloat = isTall ? 1.45 : 1
+                HStack(spacing: 1.7 * scale) {
                     ForEach(0..<Self.count, id: \.self) { index in
-                        Capsule().fill(.white).frame(width: 2, height: Self.height(index, time, level))
+                        Capsule().fill(.white).frame(width: 2 * scale, height: Self.height(index, time, level) * scale)
                     }
                 }
-                .frame(height: 17)
+                .frame(height: 17 * scale)
                 .animation(.easeOut(duration: 0.1), value: level)
             } else {
                 Circle().fill(.white).frame(width: 7, height: 7)
@@ -125,12 +188,15 @@ struct VoiceWave: View {
 
 /// Cinq points que traverse une lueur: le texte arrive.
 struct WaitingDots: View {
+    @Environment(\.islandIsTall) private var isTall
+
     var body: some View {
         TimelineView(.animation(minimumInterval: 1 / 30)) { context in
             let head = (context.date.timeIntervalSinceReferenceDate * 1.1).truncatingRemainder(dividingBy: 1) * 7 - 1
-            HStack(spacing: 1.8) {
+            let scale: CGFloat = isTall ? 1.4 : 1
+            HStack(spacing: 1.8 * scale) {
                 ForEach(0..<5, id: \.self) { index in
-                    Circle().fill(.white.opacity(max(0.3, 1 - abs(Double(index) - head) * 0.4))).frame(width: 2.8, height: 2.8)
+                    Circle().fill(.white.opacity(max(0.3, 1 - abs(Double(index) - head) * 0.4))).frame(width: 2.8 * scale, height: 2.8 * scale)
                 }
             }
         }
@@ -141,6 +207,7 @@ struct WaitingDots: View {
 /// Le crochet de fin: le trait se dessine à l'apparition.
 struct CheckMark: View {
     @State private var drawn = false
+    @Environment(\.islandIsTall) private var isTall
 
     var body: some View {
         Path { path in
@@ -151,6 +218,7 @@ struct CheckMark: View {
         .trim(from: 0, to: drawn ? 1 : 0.001)
         .stroke(.white, style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
         .frame(width: 12, height: 10)
+        .scaleEffect(isTall ? 1.3 : 1, anchor: .trailing)
         .onAppear { withAnimation(.easeOut(duration: 0.28).delay(0.08)) { drawn = true } }
     }
 }
@@ -248,7 +316,7 @@ public enum DictationSamples {
             ("d-traitement", .processing(isFile: false)), ("d-fichier", .processing(isFile: true)), ("d-fini", .done(translated: false)),
             ("d-copie", .copied), ("d-echec", .failed(tr("Rien entendu", "Nothing heard"))),
         ]
-        return looks.map { ($0.0, $0.1.activity(level: { 0.9 })) }
+        return looks.map { ($0.0, $0.1.activity(level: { 0.9 })) } + looks.map { ($0.0 + "-standard", $0.1.activity(level: { 0.9 }, isTall: true)) }
     }
 
     /// Un centre avec des dictées d'exemple, sans touche, micro ni moteur.

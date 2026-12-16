@@ -234,6 +234,10 @@ private struct SessionSettings: View {
         @Bindable var state = state
         Section(tr("Pendant la dictée", "While Dictating")) {
             Toggle(tr("Mettre la musique en pause", "Pause music"), isOn: $state.pauseMedia)
+            Picker(tr("Taille de l'île", "Island size"), selection: $state.islandSize) {
+                Text(tr("Compacte", "Compact")).tag(DictationIslandSize.compact)
+                Text("Standard").tag(DictationIslandSize.standard)
+            }
             Toggle(tr("Afficher l'onde sonore", "Show waveform"), isOn: $state.showsWaveform)
             if state.host.offersSounds {
                 Toggle(tr("Jouer un son au début et à la fin", "Play a sound at start and end"), isOn: $state.sounds)
