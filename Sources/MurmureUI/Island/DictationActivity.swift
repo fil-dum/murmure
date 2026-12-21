@@ -36,7 +36,7 @@ package enum DictationIslandSize: String, CaseIterable {
     case standard
 }
 
-/// Un état de la dictée dans l'île (design approuvé par Félix le 2026-12-14).
+/// Un état de la dictée dans l'île.
 enum DictationLook: Equatable {
     enum Voice { case plain, translated, handsFree }
 
