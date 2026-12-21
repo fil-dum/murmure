@@ -13,7 +13,7 @@ struct MenuContent: View {
         if let problem {
             Text(problem)
         }
-        if let update = state.availableUpdate {
+        if let update = state.updates.available {
             Button(tr("Installer la version \(update.version)…", "Install Version \(update.version)…")) {
                 NSApp.activate(ignoringOtherApps: true)
                 openSettings()

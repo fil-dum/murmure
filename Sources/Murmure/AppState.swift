@@ -13,16 +13,6 @@ enum AppSettingsKey {
 
 private let log = Logger(subsystem: "com.dumelix.murmure", category: "app")
 
-/// Où en est la mise à jour de l'app.
-enum UpdateStatus: Equatable {
-    case idle
-    case checking
-    case upToDate
-    case available(AppRelease)
-    case installing(AppRelease)
-    case failed(String)
-}
-
 /// L'app autonome: la dictée commune à canif et à Murmure, son île, l'accueil et la mise à jour.
 @MainActor
 @Observable
@@ -32,7 +22,7 @@ final class AppState {
     let center: DictationCenter
     let island = IslandModel()
     let islandWindow: IslandWindowController
-    private(set) var updateStatus: UpdateStatus = .idle
+    let updates = AppUpdates(updater: .murmure, lastCheckKey: SettingsKey.lastUpdateCheck)
     private var revision = 0
 
     @ObservationIgnored private let drop: TranscribeDrop
@@ -60,7 +50,7 @@ final class AppState {
     func start() {
         islandWindow.start()
         center.start(in: island)
-        checkForUpdateIfDue()
+        updates.start()
         // L'assistant ne s'ouvre seul qu'au tout premier lancement. Ensuite, une permission
         // manquante se voit dans le menu et dans les réglages.
         if !UserDefaults.standard.bool(forKey: SettingsKey.onboardingDone) { showOnboarding() }
@@ -103,77 +93,6 @@ final class AppState {
         UserDefaults.standard.set(true, forKey: SettingsKey.onboardingDone)
         onboarding?.close()
         onboarding = nil
-    }
-
-    // MARK: - Mise à jour
-
-    var currentVersion: String {
-        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?"
-    }
-
-    /// La version plus récente trouvée sur GitHub, s'il y en a une.
-    var availableUpdate: AppRelease? {
-        if case .available(let release) = updateStatus { return release }
-        return nil
-    }
-
-    /// Une fois par jour, au lancement: regarde s'il y a une version plus récente. N'installe rien.
-    private func checkForUpdateIfDue() {
-        let last = UserDefaults.standard.object(forKey: SettingsKey.lastUpdateCheck) as? Date ?? .distantPast
-        guard Date().timeIntervalSince(last) > 86_400 else { return }
-        checkForUpdate(manual: false)
-    }
-
-    /// `manual` faux: un échec (pas de réseau) reste silencieux.
-    func checkForUpdate(manual: Bool) {
-        switch updateStatus {
-        case .checking, .installing: return
-        default: break
-        }
-        if manual { updateStatus = .checking }
-        let current = currentVersion
-        Task { [weak self] in
-            do {
-                let release = try await AppUpdater.latest()
-                guard let self else { return }
-                UserDefaults.standard.set(Date(), forKey: SettingsKey.lastUpdateCheck)
-                if AppUpdater.isNewer(release.version, than: current) {
-                    self.updateStatus = .available(release)
-                } else if manual {
-                    self.updateStatus = .upToDate
-                }
-            } catch {
-                guard let self, manual else { return }
-                self.updateStatus = .failed(error.localizedDescription)
-            }
-        }
-    }
-
-    /// Télécharge la version offerte, vérifie sa signature, remplace l'app et la relance.
-    func installUpdate() {
-        guard case .available(let release) = updateStatus else { return }
-        updateStatus = .installing(release)
-        let installed = Bundle.main.bundleURL
-        Task { [weak self] in
-            do {
-                try await AppUpdater.install(release, over: installed)
-                log.info("Mise à jour installée: \(release.version, privacy: .public)")
-                self?.relaunch(installed)
-            } catch {
-                log.error("Mise à jour en échec: \(error.localizedDescription, privacy: .public)")
-                self?.updateStatus = .failed(error.localizedDescription)
-            }
-        }
-    }
-
-    /// Rouvre l'app une fois ce processus terminé, puis quitte.
-    private func relaunch(_ app: URL) {
-        let script = #"while kill -0 "$1" 2>/dev/null; do sleep 0.2; done; open "$2""#
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/bin/sh")
-        process.arguments = ["-c", script, "sh", String(ProcessInfo.processInfo.processIdentifier), app.path]
-        try? process.run()
-        NSApp.terminate(nil)
     }
 }
 

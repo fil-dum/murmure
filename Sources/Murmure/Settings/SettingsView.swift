@@ -64,46 +64,7 @@ struct GeneralSettings: View {
                     Text(tr("Sans l'icône, ouvre les réglages par la palette (\(center.paletteCombo?.display ?? "raccourci désactivé")).", "Without the icon, open settings from the palette (\(center.paletteCombo?.display ?? "shortcut off"))."))
                 }
             }
-            Section {
-                LabeledContent("Version") {
-                    HStack(spacing: 8) {
-                        Text(state.currentVersion).foregroundStyle(.secondary)
-                        switch state.updateStatus {
-                        case .checking, .installing:
-                            ProgressView().controlSize(.small)
-                        case .available(let release):
-                            Button(tr("Installer la \(release.version) et relancer", "Install \(release.version) and Relaunch")) {
-                                state.installUpdate()
-                            }
-                        case .idle, .upToDate, .failed:
-                            Button(tr("Rechercher une mise à jour", "Check for Updates")) {
-                                state.checkForUpdate(manual: true)
-                            }
-                        }
-                    }
-                }
-                if case .available(let release) = state.updateStatus, !release.notes.isEmpty {
-                    Text(release.notes)
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                        .textSelection(.enabled)
-                }
-            } header: {
-                Text(tr("Mise à jour", "Updates"))
-            } footer: {
-                switch state.updateStatus {
-                case .idle, .checking:
-                    Text(tr("murmure regarde une fois par jour s'il y a une version plus récente sur GitHub. Rien ne s'installe sans ton clic.", "murmure checks GitHub once a day for a newer version. Nothing installs without your click."))
-                case .upToDate:
-                    Text(tr("Tu as la dernière version.", "You have the latest version."))
-                case .available(let release):
-                    Text(tr("La version \(release.version) est offerte.", "Version \(release.version) is available."))
-                case .installing(let release):
-                    Text(tr("Téléchargement et installation de la \(release.version)…", "Downloading and installing \(release.version)…"))
-                case .failed(let message):
-                    Text(message).foregroundStyle(.red)
-                }
-            }
+            AppUpdateSection(state.updates)
         }
     }
 }

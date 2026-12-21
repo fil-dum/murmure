@@ -16,49 +16,63 @@ public struct AppRelease: Equatable, Sendable {
     }
 }
 
-public enum UpdateError: LocalizedError {
+public enum UpdateError: LocalizedError, Equatable {
     case noRelease
     case download
-    case badArchive
+    /// Avec le nom de l'app.
+    case badArchive(String)
     case signatureMismatch
     case notNewer
-    case translocated
-    case notWritable
+    case translocated(String)
+    case notWritable(String)
 
     public var errorDescription: String? {
         switch self {
         case .noRelease: tr("Aucune version publiée n'a été trouvée.", "No published version was found.")
-        case .download: tr("Téléchargement impossible. Vérifie la connexion.", "Download failed. Check your connection.")
-        case .badArchive: tr("L'archive téléchargée ne contient pas murmure.", "The downloaded archive does not contain murmure.")
+        case .download: tr("Téléchargement impossible. La connexion est peut-être coupée.", "Download failed. The connection may be down.")
+        case .badArchive(let app): tr("L'archive téléchargée ne contient pas \(app).", "The downloaded archive does not contain \(app).")
         case .signatureMismatch: tr("La version téléchargée n'est pas signée comme celle-ci: rien n'a été installé.", "The downloaded version is not signed like this one: nothing was installed.")
         case .notNewer: tr("La version téléchargée n'est pas plus récente.", "The downloaded version is not newer.")
-        case .translocated: tr("Déplace murmure dans le dossier Applications, rouvre-le, puis réessaie.", "Move murmure to the Applications folder, reopen it, then try again.")
-        case .notWritable: tr("murmure ne peut pas se remplacer à cet endroit. Télécharge la nouvelle version à la main.", "murmure cannot replace itself at this location. Download the new version manually.")
+        case .translocated(let app): tr("\(app) doit être dans le dossier Applications. Une fois déplacé et rouvert, la mise à jour marchera.", "\(app) must be in the Applications folder. Once moved and reopened, the update will work.")
+        case .notWritable(let app): tr("\(app) ne peut pas se remplacer à cet endroit. La nouvelle version se télécharge à la main, sur GitHub.", "\(app) cannot replace itself at this location. Download the new version from GitHub.")
         }
     }
 }
 
-/// Mise à jour depuis les releases GitHub: la dernière version, son archive `Murmure.zip`,
-/// le contrôle de signature, puis le remplacement de l'app sur place.
-public enum AppUpdater {
-    public static let repository = "fil-dum/murmure"
-    static let archiveName = "Murmure.zip"
+/// Mise à jour d'une app depuis ses releases GitHub: la dernière version, son archive zip, le contrôle
+/// de signature, puis le remplacement sur place. Commune à Murmure et à canif.
+public struct AppUpdater: Sendable {
+    /// Le nom montré dans les messages.
+    public let appName: String
+    /// « propriétaire/dépôt » sur GitHub.
+    public let repository: String
+    public let archiveName: String
+
+    public init(appName: String, repository: String, archiveName: String) {
+        self.appName = appName
+        self.repository = repository
+        self.archiveName = archiveName
+    }
+
+    public static let murmure = AppUpdater(appName: "murmure", repository: "fil-dum/murmure", archiveName: "Murmure.zip")
 
     /// La dernière release publiée.
-    public static func latest() async throws -> AppRelease {
+    public func latest() async throws -> AppRelease {
         var request = URLRequest(url: URL(string: "https://api.github.com/repos/\(repository)/releases/latest")!)
         request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
         request.cachePolicy = .reloadIgnoringLocalCacheData
         request.timeoutInterval = 15
-        guard let (data, response) = try? await URLSession.shared.data(for: request),
-              (response as? HTTPURLResponse)?.statusCode == 200
-        else { throw UpdateError.download }
+        guard let (data, response) = try? await URLSession.shared.data(for: request) else { throw UpdateError.download }
+        let status = (response as? HTTPURLResponse)?.statusCode
+        // Aucune release publiée, ou dépôt encore privé.
+        if status == 404 { throw UpdateError.noRelease }
+        guard status == 200 else { throw UpdateError.download }
         guard let release = parse(data) else { throw UpdateError.noRelease }
         return release
     }
 
     /// Lit la réponse de GitHub. Nil s'il manque la version ou l'archive.
-    static func parse(_ data: Data) -> AppRelease? {
+    func parse(_ data: Data) -> AppRelease? {
         struct Payload: Decodable {
             struct Asset: Decodable {
                 let name: String
@@ -74,7 +88,7 @@ public enum AppUpdater {
               asset.browser_download_url.scheme == "https"
         else { return nil }
         let version = payload.tag_name.hasPrefix("v") ? String(payload.tag_name.dropFirst()) : payload.tag_name
-        guard !numbers(version).isEmpty else { return nil }
+        guard !Self.numbers(version).isEmpty else { return nil }
         return AppRelease(
             version: version, notes: (payload.body ?? "").trimmingCharacters(in: .whitespacesAndNewlines),
             archiveURL: asset.browser_download_url, pageURL: payload.html_url)
@@ -97,39 +111,40 @@ public enum AppUpdater {
 
     /// Télécharge la release, vérifie qu'elle est signée comme l'app installée et plus récente
     /// qu'elle, puis la met à sa place. L'app qui tourne continue jusqu'à sa relance.
-    public static func install(_ release: AppRelease, over installed: URL) async throws {
-        guard !installed.path.contains("/AppTranslocation/") else { throw UpdateError.translocated }
+    public func install(_ release: AppRelease, over installed: URL) async throws {
+        guard !installed.path.contains("/AppTranslocation/") else { throw UpdateError.translocated(appName) }
         let files = FileManager.default
         guard files.isWritableFile(atPath: installed.deletingLastPathComponent().path) else {
-            throw UpdateError.notWritable
+            throw UpdateError.notWritable(appName)
         }
         // Dossier de travail sur le même volume que l'app, pour un remplacement sans copie.
         guard let work = try? files.url(
             for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: installed, create: true)
-        else { throw UpdateError.notWritable }
+        else { throw UpdateError.notWritable(appName) }
         defer { try? files.removeItem(at: work) }
 
         guard let (downloaded, response) = try? await URLSession.shared.download(from: release.archiveURL),
-              (response as? HTTPURLResponse)?.statusCode == 200
+              // Une archive du disque sert aux essais; `latest` n'accepte que https.
+              release.archiveURL.isFileURL || (response as? HTTPURLResponse)?.statusCode == 200
         else { throw UpdateError.download }
         let archive = work.appendingPathComponent(archiveName)
         do { try files.moveItem(at: downloaded, to: archive) } catch { throw UpdateError.download }
 
         let unpacked = work.appendingPathComponent("contenu")
-        guard run("/usr/bin/ditto", ["-x", "-k", archive.path, unpacked.path]) else { throw UpdateError.badArchive }
+        guard Self.run("/usr/bin/ditto", ["-x", "-k", archive.path, unpacked.path]) else { throw UpdateError.badArchive(appName) }
         let candidate = unpacked.appendingPathComponent(installed.lastPathComponent)
         guard files.fileExists(atPath: candidate.appendingPathComponent("Contents/Info.plist").path) else {
-            throw UpdateError.badArchive
+            throw UpdateError.badArchive(appName)
         }
-        guard isSigned(candidate, like: installed) else { throw UpdateError.signatureMismatch }
-        guard let found = version(of: candidate), let current = version(of: installed),
-              isNewer(found, than: current)
+        guard Self.isSigned(candidate, like: installed) else { throw UpdateError.signatureMismatch }
+        guard let found = Self.version(of: candidate), let current = Self.version(of: installed),
+              Self.isNewer(found, than: current)
         else { throw UpdateError.notNewer }
 
         do {
             _ = try files.replaceItemAt(installed, withItemAt: candidate)
         } catch {
-            throw UpdateError.notWritable
+            throw UpdateError.notWritable(appName)
         }
     }
 

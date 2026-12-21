@@ -39,18 +39,28 @@ var arguments = Array(CommandLine.arguments.dropFirst())
 // murmure-bench cleanup [style|translate|structure] [--output auto|french|english] "texte brut" ["autre texte"…]: mesure le
 // nettoyage par IA, la traduction ou la mise en paragraphes et en listes.
 // murmure-bench update <Murmure.app> [--install]: montre la dernière release et dit si elle
-// remplacerait cette app (signature, version). Avec --install, la remplace vraiment.
+// remplacerait cette app (signature, version). Avec --install, la remplace vraiment. Marche aussi pour canif.
 if arguments.first == "update" {
     arguments.removeFirst()
     guard let path = arguments.first else { fail("Usage: murmure-bench update <Murmure.app> [--install]") }
     let app = URL(fileURLWithPath: path)
     do {
-        let release = try await AppUpdater.latest()
+        // --archive <zip> --version <x.y.z>: essaie une archive du disque au lieu de la release.
+        func value(_ name: String) -> String? {
+            arguments.firstIndex(of: name).flatMap { $0 + 1 < arguments.count ? arguments[$0 + 1] : nil }
+        }
+        let name = app.deletingPathExtension().lastPathComponent
+        let updater = AppUpdater(appName: name, repository: "fil-dum/\(name.lowercased())", archiveName: "\(name).zip")
+        let release = if let archive = value("--archive"), let version = value("--version") {
+            AppRelease(version: version, notes: "", archiveURL: URL(fileURLWithPath: archive), pageURL: app)
+        } else {
+            try await updater.latest()
+        }
         let current = AppUpdater.version(of: app) ?? "?"
         print("Installée: \(current). Dernière release: \(release.version) (\(release.archiveURL.lastPathComponent)).")
         print("Plus récente: \(AppUpdater.isNewer(release.version, than: current) ? "oui" : "non")")
         if arguments.contains("--install") {
-            try await AppUpdater.install(release, over: app)
+            try await updater.install(release, over: app)
             print("Remplacée. Version sur le disque: \(AppUpdater.version(of: app) ?? "?")")
         }
     } catch {
