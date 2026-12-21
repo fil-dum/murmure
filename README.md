@@ -17,13 +17,16 @@ Dictée vocale pour Mac, entièrement locale, qui vit dans le notch. Tu tiens un
 - **Collage sûr.** Le texte va seulement dans l'app où la dictée a commencé. Si une autre app est passée devant, il reste au presse-papiers.
 - **Réessayer.** La dernière dictée (même annulée avec Échap) se retranscrit depuis le menu ou la palette, par exemple après un changement de moteur. L'audio reste en mémoire, jamais sur le disque.
 - **Corriger partout.** Dans la palette, ⌘E sur une dictée ajoute au dictionnaire le mot mal compris et sa bonne graphie.
+- **Apprendre de tes corrections.** Quand tu corriges le même mot plusieurs fois dans un texte collé, murmure propose de l'ajouter au dictionnaire.
 - **Le reste.** Dictionnaire personnel, historique consultable, raccourci pour recoller la dernière dictée, pause de la musique pendant la dictée, statistiques. L'interface suit la langue du Mac (français ou anglais).
 
 Pensé pour le français québécois mêlé d'anglais; fonctionne aussi pour dicter en anglais.
 
+La même dictée existe dans [canif](https://github.com/fil-dum/canif), avec d'autres outils autour du notch. Un seul des deux suffit.
+
 ## Vie privée
 
-L'audio et le texte ne quittent pas ton Mac. La transcription et le nettoyage se font sur l'appareil. Le code de Murmure n'ouvre aucune connexion réseau; les bibliothèques de transcription téléchargent le modèle choisi une fois, au premier usage. Aucun suivi, aucune statistique envoyée ailleurs.
+L'audio et le texte ne quittent pas ton Mac. La transcription et le nettoyage se font sur l'appareil. Murmure se connecte seulement pour regarder une fois par jour s'il y a une nouvelle version sur GitHub, et pour télécharger une fois le modèle de transcription choisi, au premier usage. Aucun suivi, aucune statistique envoyée ailleurs.
 
 ## Ce qu'il faut
 
@@ -91,4 +94,4 @@ Ce projet n'a aucun lien avec [Murmure de Kieirra](https://github.com/Kieirra/mu
 
 ## Licence
 
-MIT. Voir [LICENSE](LICENSE). FluidAudio et WhisperKit ont leurs propres licences.
+MIT. Voir [LICENSE](LICENSE). FluidAudio et WhisperKit ont leurs propres licences, jointes à l'app dans `Contents/Resources/LICENCES.txt`.

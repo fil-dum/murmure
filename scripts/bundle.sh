@@ -33,6 +33,16 @@ cp Resources/Info.plist "$STAGE/Contents/Info.plist"
 # Langues de l'app (textes système comme la demande d'accès au micro): fr et en.
 cp -R Resources/*.lproj "$STAGE/Contents/Resources/"
 
+# Les licences de l'app et de ses composants accompagnent l'app, comme elles le demandent.
+{
+    cat LICENSE
+    for dep in FluidAudio WhisperKit; do
+        printf '\n\n===== %s =====\n\n' "$dep"
+        find ".build/checkouts/$dep" -maxdepth 3 -type f \( -name 'LICENSE*' -o -name 'NOTICES*' -o -path '*/ThirdPartyLicenses/*' \) \
+            -not -path '*/Examples/*' -not -path '*/Sources/*' -exec cat {} +
+    done
+} > "$STAGE/Contents/Resources/LICENCES.txt"
+
 # Signature: l'identité « Murmure Dev » si elle existe dans le trousseau (permissions
 # conservées d'un build à l'autre), sinon signature ad hoc (macOS redemande
 # Accessibilité après chaque build).
