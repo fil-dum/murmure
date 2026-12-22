@@ -369,6 +369,17 @@ final class IslandContainerView: NSView {
 
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
+    /// Un balayage à deux doigts sur le panneau ouvert. Le sens est celui des doigts, que le défilement
+    /// « naturel » soit activé ou non. La molette d'une souris et l'élan ne comptent pas (relevé).
+    override func scrollWheel(with event: NSEvent) {
+        guard screen.openPanel != nil, !event.phase.isEmpty else { return }
+        if event.phase.contains(.changed), abs(event.scrollingDeltaY) > abs(event.scrollingDeltaX) {
+            screen.swiped(by: event.isDirectionInvertedFromDevice ? event.scrollingDeltaY : -event.scrollingDeltaY)
+        } else if event.phase.contains(.ended) || event.phase.contains(.cancelled) {
+            screen.swipeEnded()
+        }
+    }
+
     /// Fermée, l'île est un seul bouton; ouverte, le panneau reçoit ses clics.
     override func hitTest(_ point: NSPoint) -> NSView? {
         screen.openPanel == nil ? self : super.hitTest(point)

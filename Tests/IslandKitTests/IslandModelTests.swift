@@ -161,6 +161,27 @@ private final class Clock {
         #expect(model.wings(.notch) == .small)
     }
 
+    @Test func swipingCyclesThroughThePanelsThenCloses() {
+        let model = IslandModel(), screen = IslandScreen(geometry: .notch, model: model)
+        model.panelCycle = { [self] in [panel("a"), panel("b")] }
+        func swipe(_ distance: CGFloat) { screen.swiped(by: distance); screen.swipeEnded() }
+        swipe(200)
+        #expect(screen.openPanel == nil)
+        screen.open(panel("a"))
+        // Trop court: le panneau s'étire, puis revient.
+        screen.swiped(by: 75)
+        #expect(screen.stretch > 2 && screen.stretch < 4)
+        #expect(screen.frame(model).height == 175 + screen.stretch)
+        screen.swipeEnded()
+        #expect(screen.openPanel?.id == "a" && screen.stretch == 0)
+        swipe(90)
+        #expect(screen.openPanel?.id == "b" && screen.isSwapping)
+        swipe(90)
+        #expect(screen.openPanel?.id == "a")
+        swipe(-90)
+        #expect(screen.openPanel == nil && !screen.isSwapping)
+    }
+
     @Test func clickOpensTheActivityThenTheRestPanel() {
         model.restPanel = { IslandPanel(id: "repos") { EmptyView() } }
         #expect(model.panelForClick()?.id == "repos")

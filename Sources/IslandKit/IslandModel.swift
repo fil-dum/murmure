@@ -223,6 +223,9 @@ public final class IslandModel {
         return badge?.panel ?? restPanel?()
     }
 
+    /// Les panneaux qu'un balayage à deux doigts vers le bas fait défiler, dans l'ordre.
+    @ObservationIgnored public var panelCycle: (@MainActor () -> [IslandPanel])?
+
     /// Referme le panneau ouvert, pour un bouton dont l'effet se voit ailleurs.
     public func closePanels() {
         for screen in openScreens { screen.close() }
@@ -250,6 +253,11 @@ public final class IslandScreen {
     private(set) var lastPanel: IslandPanel?
     /// La taille du contenu du panneau au départ: la forme fermée sur la forme ouverte.
     private(set) var panelScale = 1.0
+    /// Vrai quand un panneau en remplace un autre: le contenu se croise dans le flou, sans changer de taille.
+    private(set) var isSwapping = false
+    /// L'étirement du panneau sous un balayage à deux doigts, en points; négatif vers le haut.
+    private(set) var stretch: CGFloat = 0
+    @ObservationIgnored private var swipe: CGFloat = 0
     /// Où se trouve un glisser de fichiers, de 0 (gauche du panneau) à 1; nil sans glisser.
     public internal(set) var dropPosition: CGFloat?
 
@@ -263,8 +271,48 @@ public final class IslandScreen {
         self.model = model
     }
 
+    // MARK: Balayage
+
+    /// Les doigts avancent sur l'île ouverte, vers le bas si `distance` est positif.
+    func swiped(by distance: CGFloat) {
+        guard openPanel != nil else { return }
+        swipe += distance
+        withAnimation(IslandMotion.stretch) { stretch = Self.stretch(for: swipe) }
+    }
+
+    /// Les doigts se lèvent: vers le bas, le panneau suivant; vers le haut, l'île se referme (relevé:
+    /// 75 points ne suffisent pas, 90 oui).
+    func swipeEnded() {
+        let distance = swipe
+        swipe = 0
+        if openPanel != nil, distance <= -Self.swipeThreshold { return close() }
+        if let openPanel, distance >= Self.swipeThreshold, let panels = model?.panelCycle?(), let first = panels.first {
+            let index = panels.firstIndex { $0.id == openPanel.id }
+            let next = index.map { panels[($0 + 1) % panels.count] } ?? first
+            if next.id != openPanel.id { return swap(to: next) }
+        }
+        withAnimation(IslandMotion.swap) { stretch = 0 }
+    }
+
+    static let swipeThreshold: CGFloat = 80
+
+    /// Relevé: 0,5 à 1 point pour 24 points de geste, 2 pour 60, 7 pour 400.
+    static func stretch(for distance: CGFloat) -> CGFloat { 10 * distance / (abs(distance) + 170) }
+
+    private func swap(to panel: IslandPanel) {
+        lastPanel = panel
+        isSwapping = true
+        withAnimation(IslandMotion.swap) {
+            openPanel = panel
+            stretch = 0
+        }
+        model?.panelChanged(self)
+    }
+
     public func open(_ panel: IslandPanel) {
         lastPanel = panel
+        isSwapping = false
+        swipe = 0
         if openPanel == nil, let model {
             panelScale = min(1, frame(model).width / geometry.panelWidth)
         } else {
@@ -279,8 +327,11 @@ public final class IslandScreen {
 
     public func close(keepingHover: Bool = false) {
         guard openPanel != nil else { return }
+        isSwapping = false
+        swipe = 0
         withAnimation(IslandMotion.close) {
             openPanel = nil
+            stretch = 0
             dropPosition = nil
             if !keepingHover { isHovering = false }
         }
@@ -323,7 +374,7 @@ public final class IslandScreen {
     func frame(_ model: IslandModel) -> IslandFrame {
         IslandLayout.frame(
             geometry, wings: model.wings(geometry), widths: wingWidths(model), hovering: isHovering, pressed: isPressed,
-            tallWidth: model.tallWidth(geometry), panelHeight: openPanel?.height())
+            tallWidth: model.tallWidth(geometry), panelHeight: openPanel.map { $0.height() + stretch })
     }
 }
 

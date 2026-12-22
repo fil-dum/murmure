@@ -79,8 +79,9 @@ public struct IslandView: View {
                     .environment(\.islandDropPosition, screen.dropPosition)
                     .frame(width: screen.geometry.panelWidth, height: panel.height(), alignment: .top)
                     .fixedSize()
+                    .offset(y: screen.stretch / 2)
                     .id(panel.id)
-                    .transition(.islandPanel(from: screen.panelScale))
+                    .transition(.islandPanel(screen))
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)

@@ -6,6 +6,10 @@ public enum IslandMotion {
     public static let open = Animation.spring(response: 0.45, dampingFraction: 0.62)
     /// Fermeture du panneau: environ 450 ms, sans dépassement.
     public static let close = Animation.spring(response: 0.4, dampingFraction: 1)
+    /// Un panneau qui en remplace un autre, ou un jour du mois qu'on choisit.
+    public static let swap = Animation.spring(response: 0.42, dampingFraction: 0.85)
+    /// Le panneau qui suit les doigts pendant un balayage.
+    static let stretch = Animation.spring(response: 0.2, dampingFraction: 1)
     /// Survol: sommet vers 190 ms, environ 10 % de dépassement.
     public static let hover = Animation.spring(response: 0.35, dampingFraction: 0.55)
     public static let unhover = Animation.spring(response: 0.27, dampingFraction: 0.9)
@@ -61,6 +65,35 @@ struct IslandBlurFade: ViewModifier {
             .scaleEffect(1 - (1 - scale) * amount, anchor: anchor)
             .blur(radius: amount * radius)
             .opacity(1 - amount)
+    }
+}
+
+/// L'arrivée et le départ d'un panneau. La taille se lit à l'instant du mouvement: l'île qui s'ouvre
+/// grandit avec son contenu, un panneau qui en remplace un autre garde sa taille.
+struct IslandPanelFade: ViewModifier, Animatable {
+    var amount: Double
+    var animatableData: Double { get { amount } set { amount = newValue } }
+    let screen: IslandScreen
+    /// Combien le contenu monte quand un panneau en remplace un autre.
+    let rise: CGFloat
+
+    func body(content: Content) -> some View {
+        let swaps = screen.isSwapping
+        content
+            .modifier(IslandBlurFade(amount: swaps ? 0 : amount, radius: 10, scale: screen.panelScale, anchor: .top))
+            .modifier(IslandRise(amount: swaps ? amount : 0, offset: rise, radius: 10))
+    }
+}
+
+private struct IslandRise: ViewModifier, Animatable {
+    var amount: Double
+    // Sans elle, seuls le départ et l'arrivée seraient calculés: un fondu simple entre les deux.
+    var animatableData: Double { get { amount } set { amount = newValue } }
+    let offset: CGFloat, radius: CGFloat
+
+    func body(content: Content) -> some View {
+        // Au carré: à mi-chemin, l'ancien est déjà parti et le nouveau à peine là (relevé).
+        content.blur(radius: amount * radius).opacity(pow(max(0, 1 - amount), 2)).offset(y: amount * offset)
     }
 }
 
@@ -151,10 +184,19 @@ public extension AnyTransition {
     }
 
     /// Le contenu du panneau grossit avec la forme, du même ressort qu'elle.
-    internal static func islandPanel(from scale: Double) -> AnyTransition {
-        .modifier(
-            active: IslandBlurFade(amount: 1, radius: 10, scale: scale, anchor: .top),
-            identity: IslandBlurFade(amount: 0, radius: 10, scale: scale, anchor: .top))
+    internal static func islandPanel(_ screen: IslandScreen) -> AnyTransition {
+        func fade(_ rise: CGFloat) -> AnyTransition {
+            .modifier(active: IslandPanelFade(amount: 1, screen: screen, rise: rise), identity: IslandPanelFade(amount: 0, screen: screen, rise: rise))
+        }
+        return .asymmetric(insertion: fade(13), removal: fade(-13))
+    }
+
+    /// Un contenu qui en remplace un autre dans un panneau ouvert: les deux montent en se croisant dans le flou.
+    public static func islandRise(_ distance: CGFloat = 13, blur: CGFloat = 9) -> AnyTransition {
+        func rise(_ offset: CGFloat) -> AnyTransition {
+            .modifier(active: IslandRise(amount: 1, offset: offset, radius: blur), identity: IslandRise(amount: 0, offset: offset, radius: blur))
+        }
+        return .asymmetric(insertion: rise(distance), removal: rise(-distance))
     }
 }
 
