@@ -11,7 +11,7 @@ Dictée vocale pour Mac, entièrement locale, qui vit dans le notch. Tu tiens un
 - **Nettoyage par IA locale.** Ponctuation, majuscules, hésitations retirées, corrections (« non, je veux dire… »). Le ton se règle par application.
 - **Paragraphes et listes.** Une énumération devient une liste à puces, des étapes numérotées deviennent une liste numérotée, un changement de sujet annoncé ouvre un paragraphe.
 - **Langue de sortie.** Automatique: le texte sort dans la langue que tu parles, phrase par phrase, en français ou en anglais. Ou toujours en français, ou toujours en anglais: une phrase dite dans l'autre langue est traduite.
-- **Mise à jour en un clic.** Réglages > Général: murmure regarde une fois par jour s'il y a une version plus récente sur GitHub, et l'installe quand tu cliques (signature vérifiée avant de remplacer l'app).
+- **Mise à jour automatique.** murmure regarde une fois par jour s'il y a une version plus récente sur GitHub, vérifie sa signature et l'installe quand le Mac ne sert pas. Dans Réglages > Général, on peut préférer l'installer d'un clic.
 - **Dictée traduite.** Une deuxième touche colle la traduction de ce que tu dis.
 - **Fichier audio.** Glisse un enregistrement sur l'île pour le transcrire.
 - **Collage sûr.** Le texte va seulement dans l'app où la dictée a commencé. Si une autre app est passée devant, il reste au presse-papiers.

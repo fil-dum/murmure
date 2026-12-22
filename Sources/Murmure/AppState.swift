@@ -50,7 +50,7 @@ final class AppState {
     func start() {
         islandWindow.start()
         center.start(in: island)
-        updates.start()
+        updates.start { [center] in center.isBusy }
         // L'assistant ne s'ouvre seul qu'au tout premier lancement. Ensuite, une permission
         // manquante se voit dans le menu et dans les réglages.
         if !UserDefaults.standard.bool(forKey: SettingsKey.onboardingDone) { showOnboarding() }

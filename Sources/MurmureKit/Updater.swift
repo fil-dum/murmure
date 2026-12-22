@@ -175,6 +175,17 @@ public struct AppUpdater: Sendable {
         return SecStaticCodeCheckValidity(candidateCode, flags, requirement) == errSecSuccess
     }
 
+    /// Vrai si l'app est signée avec un certificat, et non ad hoc.
+    public static func hasCertificate(_ app: URL) -> Bool {
+        var code: SecStaticCode?
+        var info: CFDictionary?
+        guard SecStaticCodeCreateWithPath(app as CFURL, [], &code) == errSecSuccess, let code,
+              SecCodeCopySigningInformation(code, SecCSFlags(rawValue: kSecCSSigningInformation), &info) == errSecSuccess,
+              let certificates = (info as? [String: Any])?[kSecCodeInfoCertificates as String] as? [Any]
+        else { return false }
+        return !certificates.isEmpty
+    }
+
     private static func run(_ tool: String, _ arguments: [String]) -> Bool {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: tool)

@@ -6,8 +6,8 @@ import os
 
 private let updateLog = Logger(subsystem: "com.dumelix.murmure", category: "update")
 
-/// La mise à jour de l'app: regarde une fois par jour, n'installe que sur un clic. Commune à Murmure
-/// et à canif.
+/// La mise à jour de l'app: regarde une fois par jour et installe seule, sauf si on le lui retire; elle
+/// attend alors un clic. Commune à Murmure et à canif.
 @MainActor
 @Observable
 public final class AppUpdates {
@@ -23,13 +23,30 @@ public final class AppUpdates {
     public private(set) var status: Status = .idle
     public let updater: AppUpdater
     public let currentVersion = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?"
+    /// Installer sans demander, quand le Mac ne sert pas. Oui par défaut.
+    public var isAutomatic: Bool {
+        didSet {
+            defaults.set(isAutomatic, forKey: Self.automaticKey)
+            installWhenQuiet()
+        }
+    }
+    /// Faux pour une app compilée soi-même, sans certificat: aucune version publiée ne peut la remplacer.
+    public let canInstallAlone: Bool
+    static let automaticKey = "update.automatic"
+
     @ObservationIgnored private let lastCheckKey: String
+    @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private var daily: Task<Void, Never>?
+    @ObservationIgnored private var waiting: Task<Void, Never>?
+    @ObservationIgnored private var isBusy: @MainActor () -> Bool = { false }
 
     /// - Parameter lastCheckKey: où l'app garde la date de la dernière recherche.
-    public init(updater: AppUpdater, lastCheckKey: String) {
+    public init(updater: AppUpdater, lastCheckKey: String, defaults: UserDefaults = .standard) {
         self.updater = updater
         self.lastCheckKey = lastCheckKey
+        self.defaults = defaults
+        isAutomatic = defaults.object(forKey: Self.automaticKey) as? Bool ?? true
+        canInstallAlone = AppUpdater.hasCertificate(Bundle.main.bundleURL)
     }
 
     /// Pour une app qui n'importe que MurmureUI.
@@ -44,9 +61,11 @@ public final class AppUpdates {
         return nil
     }
 
-    /// Une recherche par jour, même si l'app reste ouverte des semaines. N'installe rien.
-    public func start() {
+    /// Une recherche par jour, même si l'app reste ouverte des semaines.
+    /// - Parameter isBusy: vrai quand relancer l'app interromprait quelque chose.
+    public func start(isBusy: @escaping @MainActor () -> Bool = { false }) {
         guard daily == nil else { return }
+        self.isBusy = isBusy
         daily = Task { [weak self] in
             while !Task.isCancelled {
                 self?.checkIfDue()
@@ -56,10 +75,52 @@ public final class AppUpdates {
     }
 
     private func checkIfDue() {
-        let last = UserDefaults.standard.object(forKey: lastCheckKey) as? Date ?? .distantPast
-        guard Self.isDue(last: last, now: Date()), available == nil else { return }
+        let last = defaults.object(forKey: lastCheckKey) as? Date ?? .distantPast
+        guard Self.isDue(last: last, now: Date()) else { return }
         check(manual: false)
     }
+
+    // MARK: Installation automatique
+
+    /// Le temps sans souris ni clavier avant une installation automatique, en secondes.
+    #if DEBUG
+    nonisolated static let quietTime = ProcessInfo.processInfo.environment["ESSAI_REPOS"].flatMap(Double.init) ?? 120
+    #else
+    nonisolated static let quietTime: Double = 120
+    #endif
+
+    nonisolated static func isQuiet(idle: Double, isBusy: Bool) -> Bool { idle >= quietTime && !isBusy }
+
+    /// Attend que le Mac ne serve pas, puis installe la version offerte et relance l'app.
+    private func installWhenQuiet() {
+        guard isAutomatic, canInstallAlone, available != nil, waiting == nil else { return }
+        waiting = Task { [weak self] in
+            while !Task.isCancelled, let self, isAutomatic, available != nil {
+                if Self.isQuiet(idle: Self.idleTime, isBusy: isBusy()) {
+                    install(manual: false)
+                    break
+                }
+                try? await Task.sleep(for: .seconds(15))
+            }
+            self?.waiting = nil
+        }
+    }
+
+    private static var idleTime: Double {
+        CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!)
+    }
+
+    #if DEBUG
+    /// Pour les essais seulement: une archive du disque à la place de GitHub. Absent des versions publiées.
+    private static var trial: AppRelease? {
+        let environment = ProcessInfo.processInfo.environment
+        guard let path = environment["ESSAI_MISE_A_JOUR"], let version = environment["ESSAI_VERSION"] else { return nil }
+        let url = URL(fileURLWithPath: path)
+        return AppRelease(version: version, notes: "", archiveURL: url, pageURL: url)
+    }
+    #else
+    private static var trial: AppRelease? { nil }
+    #endif
 
     nonisolated static func isDue(last: Date, now: Date) -> Bool { now.timeIntervalSince(last) > 86_400 }
 
@@ -71,12 +132,13 @@ public final class AppUpdates {
         }
         if manual { status = .checking }
         // Un échec compte aussi: sans réseau ou sans release, on ne redemande pas toutes les heures.
-        UserDefaults.standard.set(Date(), forKey: lastCheckKey)
+        defaults.set(Date(), forKey: lastCheckKey)
         Task {
             do {
-                let release = try await updater.latest()
+                let release = if let trial = Self.trial { trial } else { try await updater.latest() }
                 if AppUpdater.isNewer(release.version, than: currentVersion) {
                     status = .available(release)
+                    installWhenQuiet()
                 } else if manual {
                     status = .upToDate
                 }
@@ -87,7 +149,10 @@ public final class AppUpdates {
     }
 
     /// Télécharge la version offerte, vérifie sa signature, remplace l'app et la relance.
-    public func install() {
+    public func install() { install(manual: true) }
+
+    /// `manual` faux: un échec laisse la version offerte, et l'app réessaie à la recherche suivante.
+    private func install(manual: Bool) {
         guard case .available(let release) = status else { return }
         status = .installing(release)
         let installed = Bundle.main.bundleURL
@@ -98,7 +163,7 @@ public final class AppUpdates {
                 relaunch(installed)
             } catch {
                 updateLog.error("Mise à jour en échec: \(error.localizedDescription, privacy: .public)")
-                status = .failed(error.localizedDescription)
+                status = manual ? .failed(error.localizedDescription) : .available(release)
             }
         }
     }
@@ -116,12 +181,11 @@ public final class AppUpdates {
 
 /// La section « Mise à jour » des réglages: la version, le bouton, les nouveautés, l'état.
 public struct AppUpdateSection: View {
-    private let updates: AppUpdates
+    @Bindable private var updates: AppUpdates
 
     public init(_ updates: AppUpdates) { self.updates = updates }
 
     public var body: some View {
-        let name = updates.updater.appName
         Section {
             LabeledContent("Version") {
                 HStack(spacing: 8) {
@@ -130,11 +194,14 @@ public struct AppUpdateSection: View {
                     case .checking, .installing:
                         ProgressView().controlSize(.small)
                     case .available(let release):
-                        Button(tr("Installer la \(release.version) et relancer", "Install \(release.version) and Relaunch")) { updates.install() }
+                        Button(tr("Installer la \(release.version)", "Install \(release.version)")) { updates.install() }
                     case .idle, .upToDate, .failed:
-                        Button(tr("Rechercher une mise à jour", "Check for Updates")) { updates.check(manual: true) }
+                        Button(tr("Rechercher", "Check Now")) { updates.check(manual: true) }
                     }
                 }
+            }
+            if updates.canInstallAlone {
+                Toggle(tr("Mises à jour automatiques", "Automatic updates"), isOn: $updates.isAutomatic)
             }
             if let release = updates.available, !release.notes.isEmpty {
                 Text(release.notes)
@@ -146,14 +213,12 @@ public struct AppUpdateSection: View {
             Text(tr("Mise à jour", "Updates"))
         } footer: {
             switch updates.status {
-            case .idle, .checking:
-                Text(tr("\(name) regarde une fois par jour s'il y a une version plus récente sur GitHub. Rien ne s'installe sans un clic.", "\(name) checks GitHub once a day for a newer version. Nothing installs without a click."))
+            case .idle, .checking, .available:
+                EmptyView()
             case .upToDate:
                 Text(tr("C'est la dernière version.", "This is the latest version."))
-            case .available(let release):
-                Text(tr("La version \(release.version) est offerte.", "Version \(release.version) is available."))
             case .installing(let release):
-                Text(tr("Téléchargement et installation de la \(release.version)…", "Downloading and installing \(release.version)…"))
+                Text(tr("Installation de la \(release.version)…", "Installing \(release.version)…"))
             case .failed(let message):
                 Text(message).foregroundStyle(.red)
             }

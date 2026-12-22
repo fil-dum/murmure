@@ -98,6 +98,8 @@ public final class DictationCenter {
     @ObservationIgnored public let host: DictationHost
     package let permissions = Permissions()
     package let dictation: DictationController
+    /// Une dictée ou une transcription est en cours.
+    public var isBusy: Bool { dictation.phase != .idle }
     package let history: HistoryStore
     package let dictionary: DictionaryStore
     package let stats: StatsStore
