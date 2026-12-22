@@ -1,5 +1,6 @@
 import MurmureKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// Les quatre onglets de la dictée, partagés par canif (une page) et Murmure (la barre latérale).
 public enum DictationTab: String, CaseIterable, Identifiable, Sendable {
@@ -30,10 +31,10 @@ public enum DictationTab: String, CaseIterable, Identifiable, Sendable {
 public struct DictationSettings: View {
     private let center: DictationCenter
     private let tab: DictationTab
-    private let isActive: Binding<Bool>?
+    private let isActive: Bool
 
-    /// `isActive`: l'interrupteur « Activer » du module, pour canif.
-    public init(center: DictationCenter, tab: DictationTab, isActive: Binding<Bool>? = nil) {
+    /// `isActive`: faux quand le module est éteint dans canif.
+    public init(center: DictationCenter, tab: DictationTab, isActive: Bool = true) {
         self.center = center
         self.tab = tab
         self.isActive = isActive
@@ -59,18 +60,17 @@ public struct DictationSettings: View {
 
 // MARK: - Dictée
 
-/// Activer, mettre en pause, et ce qui empêche de dicter.
+/// Mettre en pause, et ce qui empêche de dicter.
 private struct StateSettings: View {
-    let isActive: Binding<Bool>?
+    let isActive: Bool
     @Environment(DictationCenter.self) private var state
 
     var body: some View {
         @Bindable var state = state
         Section {
-            if let isActive { Toggle(tr("Activer", "Turn on"), isOn: isActive) }
             Toggle(tr("Mettre la dictée en pause", "Pause dictation"), isOn: $state.isPaused)
-                .disabled(isActive?.wrappedValue == false)
-            if isActive?.wrappedValue != false {
+                .disabled(!isActive)
+            if isActive {
                 ForEach(PermissionKind.allCases.filter { state.permissions.status($0) != .granted }) { kind in
                     PermissionRow(kind: kind, status: state.permissions.status(kind)) { state.permissions.request(kind) }
                 }
@@ -417,14 +417,19 @@ private struct CleanupSettings: View {
         }
         Section {
             ForEach($modes.modes) { $mode in
-                Picker(mode.name, selection: $mode.style) {
-                    ForEach(CleanupStyle.allCases) { Text($0.title).tag($0) }
-                }
-                .contextMenu {
-                    Button(tr("Retirer \(mode.name)", "Remove \(mode.name)"), role: .destructive) {
+                HStack {
+                    Image(nsImage: icon(of: mode)).resizable().frame(width: 20, height: 20)
+                    Picker(mode.name, selection: $mode.style) {
+                        ForEach(CleanupStyle.allCases) { Text($0.title).tag($0) }
+                    }
+                    Button {
                         let id = mode.id  // même piège que le dictionnaire
                         modes.modes.removeAll { $0.id == id }
+                    } label: {
+                        Image(systemName: "minus.circle")
                     }
+                    .buttonStyle(.borderless)
+                    .help(tr("Retirer \(mode.name)", "Remove \(mode.name)"))
                 }
             }
             HStack {
@@ -440,9 +445,13 @@ private struct CleanupSettings: View {
             }
         } header: {
             Text(tr("Ton par application", "Tone by App"))
-        } footer: {
-            Text(tr("Clic droit sur une app pour la retirer.", "Right-click an app to remove it."))
         }
+    }
+
+    /// L'icône de l'app, ou celle d'une app quelconque si elle n'est plus là.
+    private func icon(of mode: AppMode) -> NSImage {
+        NSWorkspace.shared.urlForApplication(withBundleIdentifier: mode.bundleID)
+            .map { NSWorkspace.shared.icon(forFile: $0.path) } ?? NSWorkspace.shared.icon(for: .applicationBundle)
     }
 
     /// Apps ouvertes qui n'ont pas encore de ton.
@@ -648,7 +657,7 @@ package struct PermissionRow: View {
             Group {
                 if status == .granted {
                     Label(tr("Accordée", "Granted"), systemImage: "checkmark.circle.fill")
-                        .foregroundStyle(.green)
+                        .foregroundStyle(.secondary)
                 } else {
                     Button(status == .notDetermined ? tr("Autoriser", "Allow") : tr("Ouvrir", "Open"), action: action)
                 }

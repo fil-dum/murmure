@@ -14,7 +14,6 @@ struct KeyComboRecorder: View {
             Button(recording ? tr("Tape le raccourci…", "Type the shortcut…") : (combo?.display ?? tr("Aucun", "None"))) {
                 recording ? stop() : start()
             }
-            .frame(minWidth: 110)
             if combo != nil, !recording {
                 Button {
                     combo = nil
