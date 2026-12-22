@@ -13,7 +13,8 @@ public final class CorrectionWatcher {
     /// Corrections trouvées à la fin d'une surveillance.
     public var onPairs: (([LearnedPair]) -> Void)?
 
-    public var pollInterval: Duration = .seconds(2)
+    /// Short: in a chat app, the message is often sent right after the correction.
+    public var pollInterval: Duration = .milliseconds(500)
     public var watchDuration: Duration = .seconds(120)
 
     private struct Session {
@@ -145,7 +146,10 @@ public final class CorrectionWatcher {
                 in: value, before: session.before, after: session.after,
                 expectedStart: session.start, originalLength: (session.pasted as NSString).length)
         else { return false }
-        session.latest = region.trimmingCharacters(in: .whitespacesAndNewlines)
+        let text = region.trimmingCharacters(in: .whitespacesAndNewlines)
+        // Emptied or replaced (message sent): keep the last version of the dictation.
+        guard CorrectionLearner.isStillDictation(text, original: session.pasted) else { return true }
+        session.latest = text
         self.session = session
         return true
     }
