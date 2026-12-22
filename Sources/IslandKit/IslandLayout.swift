@@ -75,8 +75,12 @@ public struct IslandFrame: Equatable, Sendable {
     /// Le raccord évasé avec le bord de l'écran; nul pour la pilule.
     public var flare: CGFloat
     public var shadow: Bool
-    /// La largeur de l'espace au repos dans cette forme: le survol l'élargit.
-    public var rest: CGFloat = 0
+    /// Du centre de l'écran au début de chaque aile. Île fermée: le bord de l'espace au repos, que le
+    /// survol élargit. Panneau ouvert: chaque aile garde sa largeur contre le bord de la forme, et le
+    /// suit quand l'île s'ouvre ou se referme (relevé sur vidéo: la pochette reste à la même distance
+    /// du bord noir pendant tout le repli).
+    public var innerLeading: CGFloat = 0
+    public var innerTrailing: CGFloat = 0
 }
 
 public enum IslandLayout {
@@ -88,13 +92,14 @@ public enum IslandLayout {
         panelHeight: CGFloat?
     ) -> IslandFrame {
         let pill = geometry.isPill
+        let row = IslandGeometry.tallRow
+        let (leading, trailing) = tallWidth != nil ? (0, 0) : widths ?? wings?.widths(geometry) ?? (0, 0)
         if let panelHeight {
             return IslandFrame(
                 width: geometry.panelWidth, height: panelHeight, offset: 0,
-                bottomRadius: pill ? 38 : 34, flare: pill ? 0 : 14.5, shadow: true)
+                bottomRadius: pill ? 38 : 34, flare: pill ? 0 : 14.5, shadow: true,
+                innerLeading: geometry.panelWidth / 2 - leading, innerTrailing: geometry.panelWidth / 2 - trailing)
         }
-        let row = IslandGeometry.tallRow
-        let (leading, trailing) = tallWidth != nil ? (0, 0) : widths ?? wings?.widths(geometry) ?? (0, 0)
         let isResting = leading + trailing == 0
         var frame = IslandFrame(
             width: geometry.rest.width + leading + trailing,
@@ -102,7 +107,7 @@ public enum IslandLayout {
             offset: (trailing - leading) / 2,
             bottomRadius: pill ? 14 : (isResting ? 10 : 11),
             flare: pill ? 0 : (isResting ? 4 : 6.5),
-            shadow: false, rest: geometry.rest.width)
+            shadow: false, innerLeading: geometry.rest.width / 2, innerTrailing: geometry.rest.width / 2)
         if let tallWidth {
             frame = IslandFrame(
                 width: tallWidth, height: pill ? row : geometry.rest.height + row, offset: 0,
@@ -111,7 +116,8 @@ public enum IslandLayout {
         if hovering {
             // Relevés: 185 vers 198, 260 vers 279, 74 vers 78,5, 126 vers 134,5, 140 vers 150,5.
             frame.width *= pill ? 1.063 : 1.072
-            frame.rest *= pill ? 1.063 : 1.072
+            frame.innerLeading *= pill ? 1.063 : 1.072
+            frame.innerTrailing *= pill ? 1.063 : 1.072
             frame.height += pill ? 3.5 : 4
             frame.bottomRadius += pill ? 0 : 1.5
             frame.shadow = true
@@ -119,7 +125,8 @@ public enum IslandLayout {
         // Relevé: 280,5 vers 276 tant que le bouton est enfoncé.
         if pressed {
             frame.width *= 0.984
-            frame.rest *= 0.984
+            frame.innerLeading *= 0.984
+            frame.innerTrailing *= 0.984
         }
         return frame
     }

@@ -135,7 +135,7 @@ private struct WingsLayer: View {
     private func compact(_ activity: IslandActivity?, badge: IslandBadge?) -> some View {
         let geometry = screen.geometry, margin = model.margin(geometry)
         let y = frame.height / 2 - WingLayout.size.height / 2
-        let edge = frame.rest / 2 + margin + WingLayout.size.width / 2
+        let outward = margin + WingLayout.size.width / 2
         let limit = WingLayout.size.width / 2 - margin
         return ZStack {
             WingLayout(limit: limit, isTrailing: true) {
@@ -148,7 +148,7 @@ private struct WingsLayer: View {
                 }
             }
             // En butée, le contenu suit le bord qui s'étire.
-            .offset(x: -edge + min(0, model.strain), y: y)
+            .offset(x: -frame.innerLeading - outward + min(0, model.strain), y: y)
             WingLayout(limit: limit, isTrailing: false) {
                 if activity != nil || badge != nil, let key = model.trailingKey {
                     trailing(activity, badge: badge)
@@ -158,7 +158,7 @@ private struct WingsLayer: View {
                         .transition(.islandWing(following: .trailing, margin: margin, model: model))
                 }
             }
-            .offset(x: edge + max(0, model.strain), y: y)
+            .offset(x: frame.innerTrailing + outward + max(0, model.strain), y: y)
         }
     }
 

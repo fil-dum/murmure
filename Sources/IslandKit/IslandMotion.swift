@@ -6,6 +6,8 @@ public enum IslandMotion {
     public static let open = Animation.spring(response: 0.45, dampingFraction: 0.62)
     /// Fermeture du panneau: environ 450 ms, sans dépassement.
     public static let close = Animation.spring(response: 0.4, dampingFraction: 1)
+    /// Le repli est alors fini à moins de 1 % près.
+    static let closeDuration: Double = 0.45
     /// Un panneau qui en remplace un autre, ou un jour du mois qu'on choisit.
     public static let swap = Animation.spring(response: 0.42, dampingFraction: 0.85)
     /// Le panneau qui suit les doigts pendant un balayage.

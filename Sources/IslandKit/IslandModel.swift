@@ -61,6 +61,9 @@ public final class IslandModel {
     @ObservationIgnored private var waiting: [Notice] = []
     @ObservationIgnored private var noticeTimer: (any IslandTimer)?
     @ObservationIgnored private var openScreens: [IslandScreen] = []
+    /// Un panneau vient de se refermer: les avis en attente laissent finir le repli. Un contenu qui
+    /// arriverait pendant ce mouvement ne suivrait pas le bord de l'île comme celui d'en face.
+    @ObservationIgnored private var folding: (any IslandTimer)?
     @ObservationIgnored private let schedule: Scheduler
 
     public init(schedule: Scheduler? = nil) {
@@ -109,7 +112,7 @@ public final class IslandModel {
         }
         if notice?.activity.id == activity.id {
             start(new)
-        } else if mustWait || (notice != nil && !direct) {
+        } else if mustWait || (!direct && (notice != nil || folding != nil)) {
             waiting.removeAll { $0.activity.id == activity.id }
             if !(direct && mustWait) { waiting.append(new) }
         } else {
@@ -141,7 +144,7 @@ public final class IslandModel {
     }
 
     private func startWaiting() {
-        if notice == nil, !mustWait, !waiting.isEmpty { start(waiting.removeFirst()) }
+        if notice == nil, !mustWait, folding == nil, !waiting.isEmpty { start(waiting.removeFirst()) }
     }
 
     // MARK: Affichage
@@ -196,7 +199,7 @@ public final class IslandModel {
             noticeTimer = nil
             notice = nil
         }
-        if notice == nil, !mustWait, !waiting.isEmpty {
+        if notice == nil, !mustWait, folding == nil, !waiting.isEmpty {
             start(waiting.removeFirst())
             return
         }
@@ -250,8 +253,16 @@ public final class IslandModel {
 
     func panelChanged(_ screen: IslandScreen) {
         openScreens.removeAll { $0 === screen }
-        if screen.openPanel != nil { openScreens.append(screen) }
-        startWaiting()
+        folding?.cancel()
+        folding = nil
+        if screen.openPanel != nil {
+            openScreens.append(screen)
+        } else {
+            folding = schedule(IslandMotion.closeDuration) { [weak self] in
+                self?.folding = nil
+                self?.startWaiting()
+            }
+        }
     }
 }
 

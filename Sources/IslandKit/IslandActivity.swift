@@ -59,6 +59,15 @@ public struct IslandActivity {
         self.leading = { AnyView(leading()) }
         self.trailing = { AnyView(trailing()) }
     }
+
+    /// Dit ce qui est montré de chaque côté. Deux avis de même identifiant qui se suivent passent alors
+    /// de l'un à l'autre par le fondu de l'île, et non d'un coup.
+    public func showing(_ leading: String, _ trailing: String) -> IslandActivity {
+        var activity = self
+        activity.leadingKey = "\(id) \(leading)"
+        activity.trailingKey = "\(id) \(trailing)"
+        return activity
+    }
 }
 
 /// Le nombre de fichiers en attente dans la Tablette, à droite de l'île.

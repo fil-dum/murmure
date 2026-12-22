@@ -146,6 +146,7 @@ private final class Clock {
         model.notify(activity("charge"), for: 5)
         #expect(model.presented == nil)
         screen.close()
+        clock.advance(IslandMotion.closeDuration)
         #expect(model.presented?.id == "charge")
     }
 
@@ -263,6 +264,22 @@ extension IslandModelTests {
         #expect(screen.openPanel == nil)
         #expect(model.presented?.id == "volume")
     }
+
+    /// Un avis arrivé pendant qu'un panneau est ouvert attend la fin du repli.
+    @Test func waitingNoticeStartsOnceThePanelIsFolded() {
+        let screen = IslandScreen(geometry: .notch, model: model)
+        model.set(activity("claude"))
+        screen.open(panel("claude"))
+        model.notify(activity("fini"), for: 3)
+        screen.close()
+        clock.advance(0.2)
+        model.set(activity("claude"))
+        #expect(model.presented?.id == "claude")
+        clock.advance(0.3)
+        #expect(model.presented?.id == "fini")
+        clock.advance(3)
+        #expect(model.presented?.id == "claude")
+    }
 }
 
 extension IslandModelTests {
@@ -298,5 +315,16 @@ extension IslandModelTests {
         screen.close()
         model.set(activity("dictation", 100))
         #expect(!model.isConcealed(on: screen))
+    }
+
+    /// Quand l'île s'ouvre ou se referme, le contenu des ailes reste à la même distance du bord noir.
+    @Test(arguments: [IslandGeometry.notch, .pill]) func wingsKeepTheirDistanceToTheEdge(_ geometry: IslandGeometry) {
+        for widths in [(leading: CGFloat(37.5), trailing: CGFloat(37.5)), (leading: 36, trailing: 78)] {
+            for height in [nil, CGFloat(175)] {
+                let frame = IslandLayout.frame(geometry, wings: .small, widths: widths, hovering: false, panelHeight: height)
+                #expect(abs(frame.width / 2 - frame.offset - frame.innerLeading - widths.leading) < 0.01)
+                #expect(abs(frame.width / 2 + frame.offset - frame.innerTrailing - widths.trailing) < 0.01)
+            }
+        }
     }
 }
