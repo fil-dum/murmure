@@ -1,5 +1,14 @@
 # What's New
 
+## 0.3.1
+
+Two fixes, both by [@ldubreuil04](https://github.com/ldubreuil04), murmure's first outside contributor. Thank you!
+
+- Fixed: after a long dictation, a slow app no longer receives your previous clipboard instead of the text ([#2](https://github.com/fil-dum/murmure/pull/2)).
+- Fixed: a word you correct just before sending a message now counts as a correction ([#3](https://github.com/fil-dum/murmure/pull/3)).
+
+Requires a Mac with Apple silicon and macOS 26 or later.
+
 ## 0.3.0
 
 - New island: redesigned animations, Compact and Standard sizes, and the last dictation opens with a click.
