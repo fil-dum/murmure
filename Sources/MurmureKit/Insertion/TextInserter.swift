@@ -11,31 +11,14 @@ public enum TextInserter {
         case blockedBySecureInput
     }
 
-    /// Marqueur reconnu par les gestionnaires de presse-papiers: contenu passager, à ignorer.
-    private static let transientType = NSPasteboard.PasteboardType("org.nspasteboard.TransientType")
+    private static let loan = ClipboardLoan(pasteboard: .general)
 
     @discardableResult
     public static func paste(_ text: String, restoreClipboard: Bool = true) -> Outcome {
         guard !IsSecureEventInputEnabled() else { return .blockedBySecureInput }
 
-        let pasteboard = NSPasteboard.general
-        let saved = restoreClipboard ? snapshot(pasteboard) : []
-
-        pasteboard.clearContents()
-        pasteboard.setString(text, forType: .string)
-        pasteboard.setData(Data(), forType: transientType)
-        let ours = pasteboard.changeCount
-
+        if restoreClipboard { loan.lend(text) } else { copy(text) }
         postCommandV()
-
-        if restoreClipboard {
-            // L'app cible lit le presse-papiers de façon asynchrone: on attend avant de le remettre.
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
-                guard pasteboard.changeCount == ours else { return }
-                pasteboard.clearContents()
-                if !saved.isEmpty { pasteboard.writeObjects(saved) }
-            }
-        }
         return .pasted
     }
 
@@ -44,16 +27,6 @@ public enum TextInserter {
         let pasteboard = NSPasteboard.general
         pasteboard.clearContents()
         pasteboard.setString(text, forType: .string)
-    }
-
-    private static func snapshot(_ pasteboard: NSPasteboard) -> [NSPasteboardItem] {
-        (pasteboard.pasteboardItems ?? []).map { item in
-            let copy = NSPasteboardItem()
-            for type in item.types {
-                if let data = item.data(forType: type) { copy.setData(data, forType: type) }
-            }
-            return copy
-        }
     }
 
     private static func postCommandV() {
