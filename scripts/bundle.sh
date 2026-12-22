@@ -15,11 +15,11 @@ mkdir -p "$(dirname "$APP")"
 
 # Sans Xcode, le SDK macOS 27 ne compile pas SwiftUI (@State y est une macro dont le
 # plugin n'est livré qu'avec Xcode). On compile alors avec les outils en ligne de commande
-# contre leur SDK 26.5, même si xcode-select pointe encore vers un Xcode désinstallé.
+# contre leur SDK 26, même si xcode-select pointe encore vers un Xcode désinstallé.
 SDK_FLAGS=()
 if [ ! -d "$(xcode-select -p 2>/dev/null)" ] || ! xcode-select -p | grep -q "Xcode"; then
     export DEVELOPER_DIR=/Library/Developer/CommandLineTools
-    SDK_FLAGS=(--sdk /Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk)
+    SDK_FLAGS=(--sdk /Library/Developer/CommandLineTools/SDKs/MacOSX26.sdk)
 fi
 
 swift build -c "$CONFIG" --product Murmure "${SDK_FLAGS[@]}"
