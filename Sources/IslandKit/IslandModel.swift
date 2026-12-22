@@ -46,8 +46,6 @@ public final class IslandModel {
     @ObservationIgnored public var restPanel: (@MainActor () -> IslandPanel?)?
     /// Réglages.
     public var opensOnHover = false
-    public var blursAroundPanel = true
-    @ObservationIgnored public var prefersMostRecent = false { didSet { reconcile() } }
     /// L'île ne paraît que pour montrer quelque chose: au repos, rien à l'écran ni à cliquer.
     public var hidesAtRest = false
     /// Reçoit les fichiers glissés sur l'île.
@@ -95,7 +93,6 @@ public final class IslandModel {
     private var current: IslandActivity? {
         let held = ongoing.filter(\.activity.holdsNotices)
         let pool = held.isEmpty ? ongoing : held
-        if prefersMostRecent { return pool.max { $0.order < $1.order }?.activity }
         return pool.max { ($0.activity.priority, $0.order) < ($1.activity.priority, $1.order) }?.activity
     }
 

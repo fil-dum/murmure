@@ -321,11 +321,11 @@ private struct IslandBlurLayer: View {
         let height = screen.openPanel?.height() ?? 175
         let width = screen.geometry.panelWidth
         let size = IslandWindow.size
-        IslandBackdropBlur(mask: model.blursAroundPanel ? IslandBlurMasks.mask(
+        IslandBackdropBlur(mask: IslandBlurMasks.mask(
             size: size,
             panel: CGRect(x: (size.width - width) / 2, y: screen.geometry.topInset, width: width, height: height),
-            radius: screen.geometry.isPill ? 38 : 34) : nil)
-            .opacity(model.blursAroundPanel && screen.openPanel != nil ? 1 : 0)
+            radius: screen.geometry.isPill ? 38 : 34))
+            .opacity(screen.openPanel != nil ? 1 : 0)
             .allowsHitTesting(false)
     }
 }

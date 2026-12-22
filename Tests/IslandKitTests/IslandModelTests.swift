@@ -57,16 +57,6 @@ private final class Clock {
         #expect(model.presented == nil)
     }
 
-    @Test func mostRecentWinsWhenPreferred() {
-        model.set(activity("evenement", 50))
-        model.set(activity("musique", 10))
-        model.prefersMostRecent = true
-        #expect(model.presented?.id == "musique")
-        // Mettre à jour une activité ne la rend pas plus récente.
-        model.set(activity("evenement", 50))
-        #expect(model.presented?.id == "musique")
-    }
-
     @Test func noticePassesThenActivityReturns() {
         model.set(activity("musique", 10))
         model.notify(activity("appareil"), for: 5)
@@ -131,10 +121,9 @@ private final class Clock {
         #expect(model.presented?.id == "musique")
     }
 
-    @Test func dictationWinsEvenOverMostRecent() {
+    @Test func dictationWinsOverLaterActivities() {
         var dictation = activity("dictee", 100)
         dictation.holdsNotices = true
-        model.prefersMostRecent = true
         model.set(dictation)
         model.set(activity("musique", 10))
         #expect(model.presented?.id == "dictee")
