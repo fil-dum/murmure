@@ -1,97 +1,99 @@
 # Murmure
 
-Dictée vocale pour Mac, entièrement locale, qui vit dans le notch. Tu tiens une touche, tu parles, tu relâches: le texte est collé dans l'app active. Pas de compte, pas d'abonnement, pas de limite d'usage.
+Voice dictation for Mac that runs entirely on your device and lives in the notch. Hold a key, speak, release: the text is pasted into the active app. No account, no subscription, no usage limit. (*Murmure* is French for whisper.)
 
-![La dernière dictée, ouverte d'un clic sur l'île](design/apercu-ile/p-dictee.png)
+![The last dictation, opened with a click on the island](design/apercu-ile/p-dictee.png)
 
-## Ce que ça fait
+## What it does
 
-- **Dictée à la touche.** Tenir la touche pour parler, relâcher pour coller. Deux tapes rapides: mode mains libres. Échap annule.
-- **Plusieurs touches de dictée.** Une par clavier si tu veux: Fn, Option, Commande droite, Contrôle ou une touche de fonction.
-- **Nettoyage par IA locale.** Ponctuation, majuscules, hésitations retirées, corrections (« non, je veux dire… »). Le ton se règle par application.
-- **Paragraphes et listes.** Une énumération devient une liste à puces, des étapes numérotées deviennent une liste numérotée, un changement de sujet annoncé ouvre un paragraphe.
-- **Langue de sortie.** Automatique: le texte sort dans la langue que tu parles, phrase par phrase, en français ou en anglais. Ou toujours en français, ou toujours en anglais: une phrase dite dans l'autre langue est traduite.
-- **Mise à jour automatique.** murmure regarde une fois par jour s'il y a une version plus récente sur GitHub, vérifie sa signature et l'installe quand le Mac ne sert pas. Dans Réglages > À propos, on peut préférer l'installer d'un clic.
-- **Dictée traduite.** Une deuxième touche colle la traduction de ce que tu dis.
-- **Fichier audio.** Glisse un enregistrement sur l'île pour le transcrire.
-- **Collage sûr.** Le texte va seulement dans l'app où la dictée a commencé. Si une autre app est passée devant, il reste au presse-papiers.
-- **Réessayer.** La dernière dictée (même annulée avec Échap) se retranscrit depuis le menu ou la palette, par exemple après un changement de moteur. L'audio reste en mémoire, jamais sur le disque.
-- **Corriger partout.** Dans la palette, ⌘E sur une dictée ajoute au dictionnaire le mot mal compris et sa bonne graphie.
-- **Apprendre de tes corrections.** Quand tu corriges le même mot plusieurs fois dans un texte collé, murmure propose de l'ajouter au dictionnaire.
-- **Le reste.** Dictionnaire personnel, historique consultable, raccourci pour recoller la dernière dictée, pause de la musique pendant la dictée, statistiques. L'interface suit la langue du Mac (français ou anglais).
+- **Hold-to-talk dictation.** Hold the key to speak, release to paste. Two quick taps: hands-free mode. Esc cancels.
+- **Several dictation keys.** One per keyboard if you like: Fn, Option, right Command, Control or a function key.
+- **On-device AI cleanup.** Punctuation, capitalization, filler words removed, corrections applied ("no, I mean…"). You can set the tone for each app.
+- **Paragraphs and lists.** Items you list become bullets, numbered steps become a numbered list, and an announced change of topic starts a new paragraph.
+- **Output language.** Automatic: the text comes out in the language you speak, sentence by sentence, in English or French. Or always in English, or always in French: a sentence spoken in the other language is translated.
+- **Automatic updates.** murmure checks GitHub once a day for a newer version, verifies its signature and installs it while you're away from your Mac. If you'd rather install updates with a click, change this in Settings > About.
+- **Translated dictation.** A second key pastes the translation of what you say.
+- **Audio files.** Drag a recording onto the island to transcribe it.
+- **Safe pasting.** Text only goes into the app where the dictation started. If another app has come to the front, the text stays on the clipboard.
+- **Retry.** Transcribe the last dictation again (even one canceled with Esc) from the menu or the palette, for example after switching engines. The audio stays in memory, never on disk.
+- **Fix it everywhere.** In the palette, press ⌘E on a dictation to add a misheard word and its correct spelling to the dictionary.
+- **Learns from your corrections.** When you correct the same word several times in pasted text, murmure suggests adding it to the dictionary.
+- **And more.** Personal dictionary, searchable history, a shortcut to paste the last dictation again, music paused while you dictate, statistics. The interface follows your Mac's language (English or French).
 
-Pensé pour le français québécois mêlé d'anglais; fonctionne aussi pour dicter en anglais.
+Built for Quebec French mixed with English; it also works for dictating in English only.
 
-La même dictée existe dans [canif](https://github.com/fil-dum/canif), avec d'autres outils autour du notch. Un seul des deux suffit.
+The same dictation is available in [canif](https://github.com/fil-dum/canif), along with other tools around the notch. You only need one of the two.
 
-## Vie privée
+## Privacy
 
-L'audio et le texte ne quittent pas ton Mac. La transcription et le nettoyage se font sur l'appareil. Murmure se connecte seulement pour regarder une fois par jour s'il y a une nouvelle version sur GitHub, et pour télécharger une fois le modèle de transcription choisi, au premier usage. Aucun suivi, aucune statistique envoyée ailleurs.
+Audio and text never leave your Mac. Transcription and cleanup run on the device. Murmure only goes online to check GitHub for a new version once a day, and to download the transcription model you choose, once, on first use. No tracking, no analytics.
 
-## Ce qu'il faut
+## Requirements
 
-- Un Mac à puce Apple (Apple Silicon).
-- macOS 26 ou plus récent.
-- Apple Intelligence activé pour le nettoyage par IA. Sans lui, seules les règles simples s'appliquent (hésitations, dictionnaire).
-- Un écran à notch n'est pas requis: sans notch, une pilule apparaît en haut de l'écran pendant la dictée.
+- A Mac with Apple silicon.
+- macOS 26 or later.
+- Apple Intelligence turned on for AI cleanup. Without it, only the simple rules apply (filler words, dictionary).
+- No notch needed: on a display without one, a pill appears at the top of the screen while you dictate.
 
 ## Installation
 
-1. Télécharge `Murmure.zip` dans la section **Releases** de ce dépôt et décompresse-le.
-2. Glisse `Murmure` dans le dossier Applications, puis ouvre-la.
-3. macOS refuse le premier lancement, parce que l'app n'est pas notariée par Apple (il faut un compte développeur payant). Ouvre Réglages Système > Confidentialité et sécurité, descends jusqu'au message sur Murmure et clique **Ouvrir quand même**.
-4. L'assistant demande deux permissions: le micro (pour t'entendre) et l'accessibilité (pour capter la touche et coller le texte).
-5. Le modèle de transcription se télécharge au premier lancement.
-6. Si tu dictes avec la touche Fn: dans Réglages Système > Clavier, mets « Appuyer sur la touche Globe pour » à **Ne rien faire**. Sinon, une tape sur Fn ouvre le sélecteur d'emojis.
+1. Download `Murmure.zip` from the **Releases** section of this repository and unzip it.
+2. Drag `Murmure` to your Applications folder, then open it.
+3. macOS blocks the first launch because the app isn't notarized by Apple (that requires a paid developer account). Open System Settings > Privacy & Security, scroll down to the message about Murmure and click **Open Anyway**.
+4. The welcome assistant asks for two permissions: Microphone (to hear you) and Accessibility (to detect the key and paste the text).
+5. The transcription model downloads on first launch.
+6. If you dictate with the Fn key: in System Settings > Keyboard, set "Press 🌐 key to" to **Do Nothing**. Otherwise, tapping Fn opens the emoji picker.
 
-Si l'étape 3 ne propose rien, cette commande lève le blocage:
+If step 3 shows nothing, this command removes the block:
 
 ```bash
 xattr -dr com.apple.quarantine /Applications/Murmure.app
 ```
 
-Murmure n'a pas d'icône dans le Dock: elle se trouve dans la barre de menus (le « m »).
+Murmure has no Dock icon: look for the "m" in the menu bar.
 
-## Moteurs de transcription
+## Transcription engines
 
-| Moteur | Par |
+| Engine | By |
 |---|---|
-| Parakeet Ultra (par défaut) | [FluidAudio](https://github.com/FluidInference/FluidAudio) |
+| Parakeet Ultra (default) | [FluidAudio](https://github.com/FluidInference/FluidAudio) |
 | Parakeet TDT v3 | FluidAudio |
 | Whisper large-v3 turbo | [WhisperKit](https://github.com/argmaxinc/WhisperKit) |
 | Apple (SpeechTranscriber) | macOS |
 
-Le nettoyage, la mise en forme et la traduction utilisent le modèle de langage intégré à macOS (Foundation Models).
+Cleanup, formatting and translation use the language model built into macOS (Foundation Models).
 
-## Compiler soi-même
+## Building from source
 
-Il faut les outils en ligne de commande d'Apple (`xcode-select --install`) ou Xcode.
+You need Apple's command line tools (`xcode-select --install`) or Xcode.
 
 ```bash
 scripts/bundle.sh release
 ```
 
-L'app est assemblée dans `build/Murmure.app`. Le script la signe avec l'identité « Murmure Dev » si elle existe dans ton trousseau, sinon en signature ad hoc. Avec une signature ad hoc, macOS redemande la permission d'accessibilité après chaque recompilation.
+The app is assembled in `build/Murmure.app`. The script signs it with the "Murmure Dev" identity if it's in your keychain, and with an ad hoc signature otherwise. With an ad hoc signature, macOS asks for the Accessibility permission again after every build.
 
-Les tests:
+To run the tests:
 
 ```bash
 scripts/test.sh
 ```
 
-`murmure-bench` compare les moteurs sur un dossier d'enregistrements et mesure le nettoyage (`swift run murmure-bench`).
+`murmure-bench` compares the engines on a folder of recordings and measures cleanup (`swift run murmure-bench`).
 
-## Limites connues
+The code comments are in French.
 
-- Projet personnel, fourni tel quel.
-- La langue de sortie distingue le français et l'anglais seulement. Le moteur Apple n'écoute qu'une langue à la fois.
-- La traduction passe par le petit modèle local d'Apple: elle est correcte, pas soignée.
-- Un nouveau paragraphe ne s'ouvre que si le changement de sujet est annoncé (« sinon », « autre chose », « en passant »).
+## Known limitations
 
-## Nom
+- This is a personal project, provided as is.
+- The output language only distinguishes between English and French. The Apple engine listens to one language at a time.
+- Translation uses Apple's small on-device model: it's accurate enough, not polished.
+- A new paragraph only starts when you announce the change of topic ("by the way", "another thing", "anyway").
 
-Ce projet n'a aucun lien avec [Murmure de Kieirra](https://github.com/Kieirra/murmure), une autre app de dictée locale, pour Windows et Linux.
+## Name
 
-## Licence
+This project is not related to [Murmure by Kieirra](https://github.com/Kieirra/murmure), another local dictation app, for Windows and Linux.
 
-MIT. Voir [LICENSE](LICENSE). FluidAudio et WhisperKit ont leurs propres licences, jointes à l'app dans `Contents/Resources/LICENCES.txt`.
+## License
+
+MIT. See [LICENSE](LICENSE). FluidAudio and WhisperKit have their own licenses, included with the app in `Contents/Resources/LICENCES.txt`.
