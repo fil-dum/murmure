@@ -96,21 +96,6 @@ final class AppState {
     }
 }
 
-enum SettingsOpener {
-    /// Ouvre la fenêtre Settings de SwiftUI hors d'une vue SwiftUI. `showSettingsWindow:` ne répond plus
-    /// depuis macOS 14: on déclenche plutôt l'élément « Réglages… » (Cmd+,) du menu d'app que SwiftUI
-    /// crée pour la scène Settings, même en mode accessoire.
-    @MainActor
-    static func open() {
-        NSApp.activate(ignoringOtherApps: true)
-        if let menu = NSApp.mainMenu?.items.first?.submenu,
-           let index = menu.items.firstIndex(where: { $0.keyEquivalent == "," && $0.keyEquivalentModifierMask == .command }) {
-            menu.performActionForItem(at: index)
-        } else {
-            NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)
-        }
-    }
-}
 
 /// canif contient déjà la dictée: sur un Mac où il est installé, Murmure ne sert plus à rien.
 @MainActor

@@ -26,11 +26,11 @@ enum AppSnapshot {
         save(DictationSamples.palette(center), as: "palette", size: NSSize(width: 756, height: 556), in: folder)
         save(MenuBarPreview(), as: "icone-barre", size: NSSize(width: 420, height: 32), in: folder)
         let pages: [(String, SettingsView.Page)] =
-            [("general", .general)] + DictationTab.allCases.map { ($0.rawValue, .dictation($0)) } + [("avance", .advanced)]
+            [("general", .general)] + DictationTab.allCases.map { ($0.rawValue, .dictation($0)) } + [("avance", .advanced), ("apropos", .about)]
         for (name, page) in pages {
             save(
                 SettingsView(selection: page).environment(AppState.shared), as: "r-" + name,
-                size: NSSize(width: 780, height: 540), in: folder)
+                size: NSSize(width: 760, height: 650), in: folder)
         }
     }
 

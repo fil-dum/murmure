@@ -5,7 +5,6 @@ import SwiftUI
 /// Menu de l'icône dans la barre de menus.
 struct MenuContent: View {
     @Environment(AppState.self) private var state
-    @Environment(\.openSettings) private var openSettings
 
     var body: some View {
         @Bindable var center = state.center
@@ -15,8 +14,7 @@ struct MenuContent: View {
         }
         if let update = state.updates.available {
             Button(tr("Installer la version \(update.version)…", "Install Version \(update.version)…")) {
-                NSApp.activate(ignoringOtherApps: true)
-                openSettings()
+                SettingsOpener.open(.about)
             }
         }
         Toggle(tr("Mettre murmure en pause", "Pause murmure"), isOn: $center.isPaused)
@@ -35,10 +33,7 @@ struct MenuContent: View {
         }
 
         Button(tr("Historique…", "History…")) { center.showHistory() }
-        Button(tr("Réglages…", "Settings…")) {
-            NSApp.activate(ignoringOtherApps: true)
-            openSettings()
-        }
+        Button(tr("Réglages…", "Settings…")) { SettingsOpener.open() }
         .keyboardShortcut(",")
 
         Divider()

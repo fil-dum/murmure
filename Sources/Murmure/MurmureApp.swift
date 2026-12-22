@@ -16,10 +16,14 @@ struct MurmureApp: App {
                 .accessibilityLabel("Murmure")
         }
 
-        Settings {
-            SettingsView()
-                .environment(AppState.shared)
-        }
+        // Scène vide: elle garde l'app en vie quand l'icône de la barre est masquée. La vraie fenêtre
+        // des réglages est celle de `SettingsOpener`, aussi pour Cmd+,.
+        Settings { EmptyView() }
+            .commands {
+                CommandGroup(replacing: .appSettings) {
+                    Button(tr("Réglages…", "Settings…")) { SettingsOpener.open() }.keyboardShortcut(",")
+                }
+            }
     }
 }
 

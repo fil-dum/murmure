@@ -2,47 +2,85 @@ import MurmureKit
 import MurmureUI
 import SwiftUI
 
-/// Fenêtre Réglages: barre latérale + formulaire groupé. Les quatre pages de la dictée sont celles
-/// de canif; Général et Avancé sont propres à l'app autonome.
+/// Fenêtre Réglages, à l'image de celle de canif. Les quatre pages de la dictée sont aussi celles de
+/// canif; les autres sont propres à l'app autonome.
 struct SettingsView: View {
-    enum Page: Hashable { case general, dictation(DictationTab), advanced }
+    enum Page: Hashable { case general, dictation(DictationTab), advanced, about }
+
+    /// Demande à la fenêtre déjà ouverte de changer de page; l'objet est la page.
+    static let pageRequested = Notification.Name("murmure.settings.page")
 
     @Environment(AppState.self) private var state
-    @State private var selection: Page
+    @State private var selection: Page?
 
     init(selection: Page = .general) { _selection = State(initialValue: selection) }
+
+    private var page: Page { selection ?? .general }
 
     var body: some View {
         NavigationSplitView {
             List(selection: $selection) {
-                Section { Label(tr("Général", "General"), systemImage: "gearshape").tag(Page.general) }
-                Section {
-                    ForEach(DictationTab.allCases) { tab in
-                        Label(tab.title, systemImage: tab.symbol).tag(Page.dictation(tab))
-                    }
+                Section { row(.general) }
+                Section(tr("Dictée", "Dictation")) {
+                    ForEach(DictationTab.allCases) { row(.dictation($0)) }
                 }
-                Section { Label(tr("Avancé", "Advanced"), systemImage: "wrench.and.screwdriver").tag(Page.advanced) }
+                Section("murmure") {
+                    row(.advanced)
+                    row(.about)
+                }
             }
-            .navigationSplitViewColumnWidth(190)
+            .settingsSidebar()
         } detail: {
             Form {
-                switch selection {
+                switch page {
                 case .general: GeneralSettings()
                 case .dictation(let tab): DictationSettings(center: state.center, tab: tab)
                 case .advanced: DiagnosticSettings()
+                case .about: AppUpdateSection(state.updates)
                 }
             }
             .formStyle(.grouped)
-            .navigationTitle(title)
+            .id(page)  // chaque page s'ouvre en haut
+            .navigationTitle(title(page))
+            .titleIcon(PageIcon(symbol: symbol(page), size: 22))
         }
-        .frame(width: 780, height: 540)
+        .frame(minWidth: 640, minHeight: 420)
+        .onReceive(NotificationCenter.default.publisher(for: Self.pageRequested)) { selection = $0.object as? Page ?? selection }
     }
 
-    private var title: String {
-        switch selection {
+    private func row(_ page: Page) -> some View {
+        Label { Text(title(page)) } icon: { PageIcon(symbol: symbol(page)) }.tag(page)
+    }
+
+    private func title(_ page: Page) -> String {
+        switch page {
         case .general: tr("Général", "General")
         case .dictation(let tab): tab.title
         case .advanced: tr("Avancé", "Advanced")
+        case .about: tr("À propos", "About")
+        }
+    }
+
+    private func symbol(_ page: Page) -> String {
+        switch page {
+        case .general: "gearshape"
+        case .dictation(let tab): tab.symbol
+        case .advanced: "wrench.and.screwdriver"
+        case .about: "info.circle"
+        }
+    }
+}
+
+/// Ouvre les réglages depuis le menu, la palette ou Cmd+,.
+@MainActor
+enum SettingsOpener {
+    private static let window = SettingsWindow()
+
+    /// `page`: la page à montrer; nil garde celle qui est ouverte.
+    static func open(_ page: SettingsView.Page? = nil) {
+        if window.isCreated, let page { NotificationCenter.default.post(name: SettingsView.pageRequested, object: page) }
+        window.show(title: tr("Général", "General")) {
+            SettingsView(selection: page ?? .general).environment(AppState.shared)
         }
     }
 }
@@ -64,7 +102,6 @@ struct GeneralSettings: View {
                     Text(tr("Sans l'icône, ouvre les réglages par la palette (\(center.paletteCombo?.display ?? "raccourci désactivé")).", "Without the icon, open settings from the palette (\(center.paletteCombo?.display ?? "shortcut off"))."))
                 }
             }
-            AppUpdateSection(state.updates)
         }
     }
 }
@@ -76,7 +113,7 @@ struct DiagnosticSettings: View {
     var body: some View {
         @Bindable var center = state.center
         Group {
-            Section(tr("Dernières dictées", "Recent Dictations")) {
+            Section {
                 if center.diagnostics.isEmpty {
                     Text(tr("Aucune dictée depuis le lancement.", "No dictations since launch.")).foregroundStyle(.secondary)
                 } else {
@@ -104,19 +141,25 @@ struct DiagnosticSettings: View {
                         }
                     }
                 }
+            } header: {
+                Text(tr("Dernières dictées", "Recent Dictations"))
+            } footer: {
+                Text(tr("Le total va du relâchement de la touche au collage. Il passe en rouge au-delà de 1 s.", "Total runs from key release to paste. It turns red above 1 s."))
             }
             Section {
                 LabeledContent(tr("Mémoire utilisée", "Memory used"), value: ByteCountFormatter.string(fromByteCount: memory, countStyle: .memory))
             }
             Section {
                 Toggle(tr("Garder l'audio des dictées pour le banc d'essai", "Keep dictation audio for the benchmark"), isOn: $center.keepsAudio)
-                Button(tr("Afficher le dossier du banc d'essai", "Show Benchmark Folder")) {
-                    try? FileManager.default.createDirectory(at: center.benchFolder, withIntermediateDirectories: true)
-                    NSWorkspace.shared.activateFileViewerSelecting([center.benchFolder])
+                LabeledContent(tr("Dossier du banc d'essai", "Benchmark folder")) {
+                    Button(tr("Afficher", "Show")) {
+                        try? FileManager.default.createDirectory(at: center.benchFolder, withIntermediateDirectories: true)
+                        NSWorkspace.shared.activateFileViewerSelecting([center.benchFolder])
+                    }
                 }
-                Button(tr("Revoir l'assistant de premier lancement", "Show Welcome Assistant Again")) { state.showOnboarding() }
-            } footer: {
-                Text(tr("Le total va du relâchement de la touche au collage. Il passe en rouge au-delà de 1 s.", "Total runs from key release to paste. It turns red above 1 s."))
+                LabeledContent(tr("Assistant de premier lancement", "Welcome assistant")) {
+                    Button(tr("Revoir", "Show Again")) { state.showOnboarding() }
+                }
             }
         }
         .onAppear { memory = Self.memoryFootprint() }

@@ -8,7 +8,7 @@
 - Palette et réglages redessinés.
 - Le micro repart seul quand son démarrage échoue, par exemple après avoir été rebranché.
 - Retirer un mot du dictionnaire ou une app ne fait plus planter murmure.
-- Mises à jour automatiques: une recherche par jour, et l'installation quand le Mac ne sert pas. Un interrupteur dans Réglages > Général permet de garder l'installation d'un clic.
+- Mises à jour automatiques: une recherche par jour, et l'installation quand le Mac ne sert pas. Un interrupteur dans Réglages > À propos permet de garder l'installation d'un clic.
 - La même dictée existe maintenant dans [canif](https://github.com/fil-dum/canif), avec d'autres outils autour du notch.
 
 Il faut un Mac à puce Apple et macOS 26 ou plus récent.
