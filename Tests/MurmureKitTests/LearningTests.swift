@@ -92,3 +92,17 @@ import Testing
     #expect(CorrectionLearner.region(in: "Texte corrigé", before: "", after: "", expectedStart: 0, originalLength: 12)
         == "Texte corrigé")
 }
+
+@Test func sentMessageDoesNotReplaceTheDictation() {
+    let original = "Je travaille dans l'on chèpe avec Xavier."
+    #expect(CorrectionLearner.isStillDictation("Je travaille dans l'Onshape avec Xavier.", original: original))
+    // The field after sending: empty, placeholder, next message.
+    #expect(!CorrectionLearner.isStillDictation("", original: original))
+    #expect(!CorrectionLearner.isStillDictation("Répondre…", original: original))
+    #expect(!CorrectionLearner.isStillDictation("Peux-tu aussi vérifier la facture?", original: original))
+}
+
+@Test func veryShortDictationCanBeCorrectedEntirely() {
+    #expect(CorrectionLearner.isStillDictation("Onshape", original: "On chèpe"))
+    #expect(!CorrectionLearner.isStillDictation("Répondre…", original: "On chèpe"))
+}

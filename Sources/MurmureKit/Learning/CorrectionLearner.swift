@@ -110,6 +110,18 @@ public enum CorrectionLearner {
         return result
     }
 
+    /// Whether what the field holds now is still the dictation, possibly corrected. In a chat app the
+    /// field is emptied when the message is sent, then shows a placeholder or the next message: none of
+    /// that may replace the corrections already seen.
+    public static func isStillDictation(_ current: String, original: String) -> Bool {
+        let words = tokens(original).map { $0.core.lowercased() }
+        let now = Set(tokens(current).map { $0.core.lowercased() })
+        guard !words.isEmpty, !now.isEmpty else { return false }
+        if words.count(where: now.contains) * 2 >= words.count { return true }
+        // Very short dictation: the corrected words can be most of it.
+        return !pairs(original: original, corrected: current).isEmpty
+    }
+
     /// Dans le contenu actuel d'un champ, la portion entre les deux repères pris autour du texte
     /// collé. Nil si un repère a disparu, ou si la portion a trop grossi pour être la même dictée.
     public static func region(in value: String, before: String, after: String, expectedStart: Int, originalLength: Int) -> String? {
