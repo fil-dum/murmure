@@ -266,6 +266,27 @@ extension IslandModelTests {
 }
 
 extension IslandModelTests {
+    @Test func pushingPastTheEndStretchesOneSide() {
+        let screen = IslandScreen(geometry: .notch, model: model)
+        model.notify(activity("volume", 0, .tight(37, 91)), for: 1.5, direct: true)
+        let rest = screen.frame(model)
+        func sides() -> (left: CGFloat, right: CGFloat) {
+            let f = screen.frame(model)
+            return (f.offset - f.width / 2 - (rest.offset - rest.width / 2), f.offset + f.width / 2 - (rest.offset + rest.width / 2))
+        }
+        model.strain("volume", toward: .trailing)
+        #expect(sides() == (0, 5))
+        model.strain("volume", toward: .leading)
+        #expect(sides() == (-5, 0))
+        model.strain("volume", toward: nil)
+        #expect(screen.frame(model) == rest)
+        // Une autre activité à l'écran ne bouge pas.
+        model.strain("luminosite", toward: .trailing)
+        #expect(screen.frame(model) == rest)
+    }
+}
+
+extension IslandModelTests {
     /// Murmure: au repos, l'île n'est ni visible ni cliquable; une activité ou un panneau la montre.
     @Test func restingIslandCanHide() {
         let screen = IslandScreen(geometry: .pill, model: model)

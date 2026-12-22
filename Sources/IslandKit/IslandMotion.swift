@@ -10,6 +10,9 @@ public enum IslandMotion {
     public static let swap = Animation.spring(response: 0.42, dampingFraction: 0.85)
     /// Le panneau qui suit les doigts pendant un balayage.
     static let stretch = Animation.spring(response: 0.2, dampingFraction: 1)
+    /// Un bord poussé en butée: 5 points en ~350 ms, retour en ~200 ms.
+    static let strain = Animation.spring(response: 0.46, dampingFraction: 1)
+    static let unstrain = Animation.spring(response: 0.4, dampingFraction: 0.8)
     /// Survol: sommet vers 190 ms, environ 10 % de dépassement.
     public static let hover = Animation.spring(response: 0.35, dampingFraction: 0.55)
     public static let unhover = Animation.spring(response: 0.27, dampingFraction: 0.9)

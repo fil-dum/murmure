@@ -32,6 +32,8 @@ public final class IslandModel {
 
     /// L'activité à l'écran; nil au repos.
     public private(set) var presented: IslandActivity?
+    /// L'activité qui pousse un bord de l'île, et lequel.
+    private var strained: (id: String, edge: HorizontalEdge)?
     /// Vrai pendant que l'île se resserre entre deux activités de largeurs différentes.
     /// Vrai quand le contenu qui arrive en remplace un autre de la même activité.
     public private(set) var swapsContent = false
@@ -215,6 +217,21 @@ public final class IslandModel {
         hidesAtRest && presented == nil && badge == nil && screen.openPanel == nil
     }
 
+    // MARK: Butée
+
+    /// Un niveau déjà au bout qu'on pousse encore: l'île s'étire de ce côté tant que la touche est
+    /// enfoncée, et revient quand `edge` est nil.
+    public func strain(_ id: String, toward edge: HorizontalEdge?) {
+        guard strained?.edge != edge || strained?.id != id else { return }
+        withAnimation(edge == nil ? IslandMotion.unstrain : IslandMotion.strain) { strained = edge.map { (id, $0) } }
+    }
+
+    /// Le déplacement du bord étiré: 5 points à droite, −5 à gauche (relevé).
+    var strain: CGFloat {
+        guard let strained, strained.id == presented?.id else { return 0 }
+        return strained.edge == .trailing ? 5 : -5
+    }
+
     // MARK: Panneau
 
     /// Le panneau qu'ouvre un clic sur l'île, hors du nombre de fichiers.
@@ -372,9 +389,14 @@ public final class IslandScreen {
     }
 
     func frame(_ model: IslandModel) -> IslandFrame {
-        IslandLayout.frame(
+        var frame = IslandLayout.frame(
             geometry, wings: model.wings(geometry), widths: wingWidths(model), hovering: isHovering, pressed: isPressed,
             tallWidth: model.tallWidth(geometry), panelHeight: openPanel.map { $0.height() + stretch })
+        if openPanel == nil {
+            frame.width += abs(model.strain)
+            frame.offset += model.strain / 2
+        }
+        return frame
     }
 }
 

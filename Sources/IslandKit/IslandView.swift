@@ -147,7 +147,8 @@ private struct WingsLayer: View {
                         .transition(.islandWing(following: .leading, margin: margin, model: model))
                 }
             }
-            .offset(x: -edge, y: y)
+            // En butée, le contenu suit le bord qui s'étire.
+            .offset(x: -edge + min(0, model.strain), y: y)
             WingLayout(limit: limit, isTrailing: false) {
                 if activity != nil || badge != nil, let key = model.trailingKey {
                     trailing(activity, badge: badge)
@@ -157,7 +158,7 @@ private struct WingsLayer: View {
                         .transition(.islandWing(following: .trailing, margin: margin, model: model))
                 }
             }
-            .offset(x: edge, y: y)
+            .offset(x: edge + max(0, model.strain), y: y)
         }
     }
 
